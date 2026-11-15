@@ -32,7 +32,7 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
       <div className="absolute top-0 right-0 -mr-20 -mt-20 w-80 h-80 rounded-full bg-[#E11D48]/5 blur-3xl pointer-events-none" />
       <div className="absolute bottom-0 left-0 -ml-20 -mb-20 w-80 h-80 rounded-full bg-[#B84E67]/5 blur-3xl pointer-events-none" />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         
         {/* Highlighted Banner Header */}
         <div className="text-center max-w-3xl mx-auto mb-12">
@@ -51,8 +51,8 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
           </p>
         </div>
 
-        {/* Promo Products Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5 lg:gap-6">
+        {/* Promo Products Grid (5 produtos por linha no desktop) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-4 lg:gap-4.5">
           {promoProducts.map((product) => {
             const inMala = isInMala(product.id);
             const isAvailable = product.inStock !== false;
@@ -125,7 +125,7 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
                   </div>
 
                   {/* Content */}
-                  <div className="p-4 space-y-2.5">
+                  <div className="p-3 sm:p-3.5 space-y-2">
                     <div>
                       <span className="text-[10px] uppercase tracking-wider text-[#9C384E] font-bold block">
                         {product.color}
@@ -140,14 +140,14 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
                     </div>
 
                     {/* Price with Highlight */}
-                    <div className="bg-[#FFF5F7] p-2.5 rounded-xl border border-[#FFE4E6]">
+                    <div className="bg-[#FFF5F7] p-2 sm:p-2.5 rounded-xl border border-[#FFE4E6]">
                       <div className="flex items-baseline gap-2">
                         {product.originalPrice && (
                           <span className="text-xs text-stone-400 line-through">
                             R$ {product.originalPrice.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                           </span>
                         )}
-                        <span className="text-lg font-black text-[#E11D48] tabular-nums">
+                        <span className="text-base sm:text-lg font-black text-[#E11D48] tabular-nums">
                           R$ {product.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                         </span>
                       </div>
@@ -169,7 +169,7 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
                 </div>
 
                 {/* Card Actions */}
-                <div className="p-4 pt-0 space-y-2">
+                <div className="p-3 sm:p-3.5 pt-0 space-y-1.5">
                   {/* Direct WhatsApp button */}
                   {isAvailable ? (
                     <a

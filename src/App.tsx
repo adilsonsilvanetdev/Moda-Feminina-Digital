@@ -28,10 +28,9 @@ import {
 import { 
   getStoredSpecialPromotion, 
   saveStoredSpecialPromotion, 
-  isSpecialPromotionDismissedInSession, 
   setSpecialPromotionDismissedInSession 
 } from './utils/specialDatesStorage';
-import { PromotionalSpecialModal, PromotionalSpecialBadge } from './components/PromotionalSpecialModal';
+import { PromotionalSpecialModal } from './components/PromotionalSpecialModal';
 import { STORE_WHATSAPP_DISPLAY, STORE_WHATSAPP_NUMBER } from './utils/whatsappHelper';
 import { EditProductModal } from './components/EditProductModal';
 import { isSupabaseConfigured } from './services/supabaseClient';
@@ -62,8 +61,11 @@ import {
   Tag,
   Flame 
 } from 'lucide-react';
+import { StoreProvider, useStore } from './contexts/StoreContext';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
-export default function App() {
+function AppContent() {
+  const { currentStore, isDefaultStore, saveStoreConfig } = useStore();
   // Store or Stylist Dashboard view
   const [activeView, setActiveView] = useState<'store' | 'dashboard'>('store');
 
@@ -232,17 +234,21 @@ export default function App() {
   const handleUpdatePin = (newPin: string) => {
     setSellerPin(newPin);
     localStorage.setItem('jb_seller_pin', newPin);
+    if (currentStore) {
+      saveStoreConfig({ ...currentStore, pin: newPin });
+    }
   };
 
   // Add Item to Mala
   const handleAddToMala = (product: Product, size: string) => {
+    const maxItems = currentStore.maxMalaItems || MAX_MALA_ITEMS;
     if (product.inStock === false) {
-      alert();
+      showToast(`A peça "${product.name}" está indisponível no momento.`);
       return;
     }
 
-    if (malaItems.length >= MAX_MALA_ITEMS) {
-      alert(`Sua mala atingiu o limite de ${MAX_MALA_ITEMS} peças.`);
+    if (malaItems.length >= maxItems) {
+      showToast(`Sua mala atingiu o limite de ${maxItems} peças.`);
       return;
     }
 
@@ -408,15 +414,10 @@ export default function App() {
     }, 4500);
   };
 
-  // Abertura suave e inteligente da Janela Promocional ao abrir a loja virtual
+  // Janela Promocional de Campanhas desativada na vitrine por solicitação da loja
   useEffect(() => {
-    if (activeView === 'store' && specialCampaign.isActive && !isSpecialPromotionDismissedInSession()) {
-      const timer = setTimeout(() => {
-        setIsSpecialModalOpen(true);
-      }, 1200);
-      return () => clearTimeout(timer);
-    }
-  }, [activeView, specialCampaign.isActive]);
+    setIsSpecialModalOpen(false);
+  }, [activeView]);
 
   const handleCloseSpecialModal = () => {
     setIsSpecialModalOpen(false);
@@ -611,11 +612,17 @@ export default function App() {
             setOrders(cloudOrders);
           }
 
-          // 3. Promoções e Datas Especiais
+          // 3. Promoções e Datas Especiais (mantendo janela de campanhas desativada)
           const cloudPromo = await fetchSpecialPromotionFromSupabase();
           if (cloudPromo) {
-            setSpecialCampaign(cloudPromo);
-            saveStoredSpecialPromotion(cloudPromo);
+            const disabledPromo: SpecialDatePromotion = cloudPromo.isActive
+              ? { ...cloudPromo, isActive: false }
+              : cloudPromo;
+            setSpecialCampaign(disabledPromo);
+            saveStoredSpecialPromotion(disabledPromo);
+            if (cloudPromo.isActive) {
+              upsertSpecialPromotionInSupabase(disabledPromo);
+            }
           }
         } catch (err) {
           console.warn('Erro ao carregar dados do Supabase na inicialização:', err);
@@ -771,7 +778,7 @@ export default function App() {
     setSortBy('featured');
   };
 
-  const isMalaFull = malaItems.length >= MAX_MALA_ITEMS;
+  const isMalaFull = malaItems.length >= (currentStore.maxMalaItems || MAX_MALA_ITEMS);
 
   return (
     <div className="min-h-screen bg-[#FAF9F5] text-stone-900 flex flex-col font-sans overflow-x-hidden w-full max-w-full">
@@ -817,7 +824,7 @@ export default function App() {
         /* Boutique Customer Storefront View */
         <main className="flex-1 w-full max-w-full overflow-x-hidden">
           {/* 1 - SEÇÃO COM TODAS AS FOTOS DAS PEÇAS E ACESSÓRIOS */}
-          <section id="fotos-pecas" className="pt-6 sm:pt-8 pb-14 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-28">
+          <section id="fotos-pecas" className="pt-6 sm:pt-8 pb-14 max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-28">
             {/* Vitrine de Peças & Bolsas com Fotos e Filtros */}
             <div className="bg-white p-4 sm:p-5 rounded-2xl border border-[#F0D5DD] shadow-2xs space-y-4 mb-8">
               {/* Linha 1: Input de Busca + Faixa de Preço + Ordenação */}
@@ -941,8 +948,8 @@ export default function App() {
               </div>
             </div>
 
-            {/* Product Grid (Vitrine de fotos das peças e bolsas) */}
-            <div id="vitrine-pecas-grid" className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5 lg:gap-5 scroll-mt-28">
+            {/* Product Grid (Vitrine de fotos das peças e bolsas - 5 produtos por linha) */}
+            <div id="vitrine-pecas-grid" className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-4 lg:gap-4.5 scroll-mt-28">
               {filteredProducts.map((product) => {
                 const isInMala = malaItems.some((item) => item.product.id === product.id);
 
@@ -1182,14 +1189,7 @@ export default function App() {
           />
           <FloatingWhatsAppButton hasActiveMalaItems={malaItems.length > 0} />
           
-          {/* Selo Flutuante para Reabrir a Janela Promocional a qualquer momento */}
-          {specialCampaign.isActive && specialCampaign.showReopenBadge !== false && !isSpecialModalOpen && (
-            <PromotionalSpecialBadge
-              campaign={specialCampaign}
-              onOpen={() => setIsSpecialModalOpen(true)}
-              hasActiveMalaItems={malaItems.length > 0}
-            />
-          )}
+          {/* Selo flutuante da janela de campanhas desativado */}
         </>
       )}
 
@@ -1215,62 +1215,84 @@ export default function App() {
         onExploreCatalog={scrollToProductPhotos}
       />
 
-      <ProductQuickViewModal
-        product={quickViewProduct}
-        onClose={() => setQuickViewProduct(null)}
-        isInMala={quickViewProduct ? malaItems.some((item) => item.product.id === quickViewProduct.id) : false}
-        onAddToMala={handleAddToMala}
-        onRemoveFromMala={handleRemoveFromMala}
-        isMalaFull={isMalaFull}
-        onEditProduct={isSellerAuthenticated ? handleOpenStoreEdit : undefined}
-      />
+      {/* Visualização Rápida de Peça / Bolsa */}
+      {quickViewProduct && (
+        <ProductQuickViewModal
+          product={quickViewProduct}
+          onClose={() => setQuickViewProduct(null)}
+          isInMala={malaItems.some((item) => item.product.id === quickViewProduct.id)}
+          onAddToMala={handleAddToMala}
+          onRemoveFromMala={handleRemoveFromMala}
+          isMalaFull={isMalaFull}
+          onEditProduct={isSellerAuthenticated ? handleOpenStoreEdit : undefined}
+        />
+      )}
 
-      <CheckoutAgendamentoModal
-        isOpen={isAgendamentoOpen}
-        onClose={() => setIsAgendamentoOpen(false)}
-        onComplete={handleAgendamentoConcluded}
-        malaItems={malaItems}
-        curationMode="self"
-        onSuccess={handleOrderSuccess}
-      />
+      {/* Agendamento da Mala */}
+      {isAgendamentoOpen && (
+        <CheckoutAgendamentoModal
+          isOpen={isAgendamentoOpen}
+          onClose={() => setIsAgendamentoOpen(false)}
+          onComplete={handleAgendamentoConcluded}
+          malaItems={malaItems}
+          curationMode="self"
+          onSuccess={handleOrderSuccess}
+        />
+      )}
 
       {/* Modal de Autenticação / Senha da Vendedora Josy */}
-      <SellerAuthModal
-        isOpen={isAuthModalOpen}
-        onClose={() => setIsAuthModalOpen(false)}
-        onAuthenticated={handleSellerAuthenticated}
-        currentPin={sellerPin}
-      />
+      {isAuthModalOpen && (
+        <SellerAuthModal
+          isOpen={isAuthModalOpen}
+          onClose={() => setIsAuthModalOpen(false)}
+          onAuthenticated={handleSellerAuthenticated}
+          currentPin={sellerPin}
+        />
+      )}
 
       {/* Modal de Edição de Produto direto da Loja (quando logada como Josy) */}
-      <EditProductModal
-        key={storeEditProduct ? storeEditProduct.id : 'store-new'}
-        product={storeEditProduct}
-        isOpen={isStoreEditModalOpen}
-        onClose={() => {
-          setIsStoreEditModalOpen(false);
-          setStoreEditProduct(null);
-        }}
-        onSaveProduct={(saved) => {
-          handleUpdateProduct(saved);
-          setIsStoreEditModalOpen(false);
-          setStoreEditProduct(null);
-        }}
-        onDeleteProduct={(id) => {
-          handleDeleteProduct(id);
-          setIsStoreEditModalOpen(false);
-          setStoreEditProduct(null);
-        }}
-      />
+      {isStoreEditModalOpen && (
+        <EditProductModal
+          key={storeEditProduct ? storeEditProduct.id : 'store-new'}
+          product={storeEditProduct}
+          isOpen={isStoreEditModalOpen}
+          onClose={() => {
+            setIsStoreEditModalOpen(false);
+            setStoreEditProduct(null);
+          }}
+          onSaveProduct={(saved) => {
+            handleUpdateProduct(saved);
+            setIsStoreEditModalOpen(false);
+            setStoreEditProduct(null);
+          }}
+          onDeleteProduct={(id) => {
+            handleDeleteProduct(id);
+            setIsStoreEditModalOpen(false);
+            setStoreEditProduct(null);
+          }}
+        />
+      )}
 
       {/* Janela Promocional Flutuante de Datas Especiais (Pop-up Modal) */}
-      <PromotionalSpecialModal
-        campaign={specialCampaign}
-        isOpen={isSpecialModalOpen}
-        onClose={handleCloseSpecialModal}
-        onExplorePromotions={handleExplorePromotions}
-      />
+      {isSpecialModalOpen && (
+        <PromotionalSpecialModal
+          campaign={specialCampaign}
+          isOpen={isSpecialModalOpen}
+          onClose={handleCloseSpecialModal}
+          onExplorePromotions={handleExplorePromotions}
+        />
+      )}
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <StoreProvider>
+        <AppContent />
+      </StoreProvider>
+    </ErrorBoundary>
   );
 }
 

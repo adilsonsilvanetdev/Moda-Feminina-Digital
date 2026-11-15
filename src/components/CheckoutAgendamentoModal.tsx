@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Calendar, Clock, MapPin, CheckCircle2, MessageCircle, ShieldCheck, ArrowRight, Sparkles, Send, Copy, ExternalLink, Store } from 'lucide-react';
 import { MalaItem, MalaOrder } from '../types';
 import { buildClientConfirmationWhatsAppLink, buildStoreConciergeWhatsAppLink, buildClientToStoreWhatsAppLink, getClientToStoreOrderPlainText, STORE_WHATSAPP_DISPLAY, cleanPhoneNumber, getClientOrderPlainText } from '../utils/whatsappHelper';
+import { useStore } from '../contexts/StoreContext';
 
 interface CheckoutAgendamentoModalProps {
   isOpen: boolean;
@@ -22,6 +23,7 @@ export const CheckoutAgendamentoModal: React.FC<CheckoutAgendamentoModalProps> =
   onSuccess,
   onComplete,
 }) => {
+  const { currentStore } = useStore();
   const [deliveryType, setDeliveryType] = useState<'pickup' | 'delivery'>('pickup');
 
   const [formData, setFormData] = useState({
@@ -32,7 +34,7 @@ export const CheckoutAgendamentoModal: React.FC<CheckoutAgendamentoModalProps> =
     number: '',
     complement: '',
     neighborhood: '',
-    city: 'Bauru - SP',
+    city: currentStore.city || 'Bauru - SP',
     cep: '',
     date: new Date(Date.now() + 86400000).toISOString().split('T')[0], // Tomorrow
     timeSlot: 'Manhã (09h às 13h)' as MalaOrder['scheduledTimeSlot'],
@@ -43,15 +45,18 @@ export const CheckoutAgendamentoModal: React.FC<CheckoutAgendamentoModalProps> =
   const [confirmedOrder, setConfirmedOrder] = useState<MalaOrder | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedText, setCopiedText] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) {
       setConfirmedOrder(null);
+      setFormError(null);
     }
   }, [isOpen]);
 
   const handleFinishAndReturnToStore = () => {
     setConfirmedOrder(null);
+    setFormError(null);
     if (onComplete) {
       onComplete();
     } else {
@@ -71,14 +76,15 @@ export const CheckoutAgendamentoModal: React.FC<CheckoutAgendamentoModalProps> =
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     if (!formData.name.trim() || !formData.phone.trim()) {
-      alert('Por favor, informe seu nome e WhatsApp para confirmar a sua mala.');
+      setFormError('Por favor, informe seu nome e WhatsApp para confirmar a sua mala.');
       return;
     }
 
     const unavailableItem = malaItems.find((it) => it.product.inStock === false);
     if (unavailableItem) {
-      alert(`Atenção: A peça "${unavailableItem.product.name}" está reservada para outra cliente. Por favor, remova-a da sua mala para prosseguir.`);
+      setFormError(`Atenção: A peça "${unavailableItem.product.name}" está reservada para outra cliente. Por favor, remova-a da sua mala para prosseguir.`);
       return;
     }
 
@@ -112,16 +118,17 @@ export const CheckoutAgendamentoModal: React.FC<CheckoutAgendamentoModalProps> =
       stylistNote: stylistNote,
       status: 'solicitada',
       createdAt: new Date().toLocaleDateString('pt-BR'),
-      returnDeadline: '48 horas após recebimento',
+      returnDeadline: `${currentStore.trialHours || 48} horas após recebimento`,
+      storeId: currentStore.id,
     };
 
     setConfirmedOrder(newOrder);
     onSuccess(newOrder);
   };
 
-  const storeDirectWhatsAppLink = confirmedOrder ? buildClientToStoreWhatsAppLink(confirmedOrder) : '';
-  const clientWhatsAppLink = confirmedOrder ? buildClientConfirmationWhatsAppLink(confirmedOrder) : '';
-  const storeWhatsAppLink = confirmedOrder ? buildStoreConciergeWhatsAppLink(confirmedOrder) : '';
+  const storeDirectWhatsAppLink = confirmedOrder ? buildClientToStoreWhatsAppLink(confirmedOrder, currentStore) : '';
+  const clientWhatsAppLink = confirmedOrder ? buildClientConfirmationWhatsAppLink(confirmedOrder, currentStore) : '';
+  const storeWhatsAppLink = confirmedOrder ? buildStoreConciergeWhatsAppLink(confirmedOrder, currentStore) : '';
 
   const handleCopyLink = () => {
     if (clientWhatsAppLink) {
@@ -133,7 +140,7 @@ export const CheckoutAgendamentoModal: React.FC<CheckoutAgendamentoModalProps> =
 
   const handleCopyText = () => {
     if (confirmedOrder) {
-      const fullText = getClientToStoreOrderPlainText(confirmedOrder);
+      const fullText = getClientToStoreOrderPlainText(confirmedOrder, currentStore);
       navigator.clipboard.writeText(fullText);
       setCopiedText(true);
       setTimeout(() => setCopiedText(false), 2500);
@@ -147,10 +154,10 @@ export const CheckoutAgendamentoModal: React.FC<CheckoutAgendamentoModalProps> =
         <div className="p-6 border-b border-[#F2DEE4] bg-[#FAF6F7] flex items-center justify-between">
           <div>
             <span className="text-[11px] uppercase tracking-wider text-[#B84E67] font-semibold">
-              Provador Particular · Até 15 Peças & Bolsas
+              Provador Particular · Até {currentStore.maxMalaItems || 15} Peças & Bolsas
             </span>
             <h2 className="font-editorial text-2xl font-medium text-[#181316]">
-              {confirmedOrder ? 'Mala Confirmada com Sucesso!' : 'Agendar Mala Jô Bolsas Glamour'}
+              {confirmedOrder ? 'Mala Confirmada com Sucesso!' : `Agendar Mala ${currentStore.name}`}
             </h2>
           </div>
           <button
@@ -165,6 +172,13 @@ export const CheckoutAgendamentoModal: React.FC<CheckoutAgendamentoModalProps> =
 
         {!confirmedOrder ? (
           <form onSubmit={handleSubmit} className="p-6 md:p-8 space-y-6">
+            {formError && (
+              <div className="bg-red-50 border border-red-200 text-red-800 p-3.5 rounded-xl text-xs font-medium flex items-center gap-2">
+                <span className="shrink-0 font-bold">⚠️</span>
+                <span>{formError}</span>
+              </div>
+            )}
+
             <div className="bg-[#FDF2F4] border border-[#F2DEE4] p-3.5 rounded-xl text-xs text-[#5A4D54] leading-relaxed">
               <span className="font-semibold text-[#9C384E]">Como funciona o provador? </span>
               A mala é preparada sem cobrança prévia das peças e bolsas. Você tem 48 horas para experimentar tudo com tranquilidade no conforto da sua casa. O que não gostar, você devolve, e acerta apenas o que decidir ficar!
@@ -232,7 +246,7 @@ export const CheckoutAgendamentoModal: React.FC<CheckoutAgendamentoModalProps> =
                   <div>
                     <span className="font-semibold text-xs block text-[#181316]">Vou retirar na loja</span>
                     <span className="text-[11px] text-[#7A6B73] block mt-0.5 leading-snug">
-                      Ideal para quem está de passagem: mala pronta no balcão da Jô Bolsas Glamour
+                      Ideal para quem está de passagem: mala pronta no balcão da {currentStore.name}
                     </span>
                   </div>
                 </button>
@@ -376,7 +390,7 @@ export const CheckoutAgendamentoModal: React.FC<CheckoutAgendamentoModalProps> =
                 Protocolo #{confirmedOrder.id}
               </span>
               <h3 className="font-editorial text-2xl sm:text-3xl font-medium text-[#181316] mt-1">
-                Sua Mala Jô Bolsas Glamour foi Agendada com Sucesso!
+                Sua Mala {currentStore.name} foi Agendada com Sucesso!
               </h3>
               <p className="text-xs sm:text-sm text-[#5A4D54] max-w-md mx-auto mt-2 leading-relaxed">
                 Separamos suas {confirmedOrder.items.length} peças. Você pode abrir o comprovante diretamente no seu WhatsApp ou falar com nossa consultora abaixo:

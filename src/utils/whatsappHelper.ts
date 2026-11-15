@@ -1,10 +1,10 @@
-import { MalaOrder, Product } from '../types';
+import { MalaOrder, Product, StoreConfig } from '../types';
 
 export const STORE_WHATSAPP_NUMBER = '5514997224065';
 export const STORE_WHATSAPP_DISPLAY = '(14) 99722-4065';
 
-export function cleanPhoneNumber(rawPhone: string): string {
-  if (!rawPhone) return '';
+export function cleanPhoneNumber(rawPhone: string, fallbackPhone = STORE_WHATSAPP_NUMBER): string {
+  if (!rawPhone) return fallbackPhone;
   const digits = rawPhone.replace(/\D/g, '');
 
   // If already has Brazilian DDI (55) and is 12 or 13 digits
@@ -17,13 +17,21 @@ export function cleanPhoneNumber(rawPhone: string): string {
     return `55${digits}`;
   }
 
-  return digits || STORE_WHATSAPP_NUMBER;
+  return digits || fallbackPhone;
 }
 
 /**
- * Link para COMPRA DIRETA de uma peça específica pelo WhatsApp da loja (14) 99722-4065
+ * Link para COMPRA DIRETA de uma peça específica pelo WhatsApp da loja
  */
-export function buildProductPurchaseWhatsAppLink(product: Product, selectedSize?: string): string {
+export function buildProductPurchaseWhatsAppLink(
+  product: Product, 
+  selectedSize?: string,
+  store?: Partial<StoreConfig>
+): string {
+  const storeName = (store?.name || 'JÔ BOLSAS GLAMOUR').toUpperCase();
+  const consultantName = store?.consultantName || 'Josy';
+  const targetPhone = cleanPhoneNumber(store?.whatsappNumber || STORE_WHATSAPP_NUMBER);
+
   const isBagOrWallet =
     product.category.toLowerCase().includes('bolsa') ||
     product.category.toLowerCase().includes('carteira') ||
@@ -41,9 +49,9 @@ export function buildProductPurchaseWhatsAppLink(product: Product, selectedSize?
     : `💰 *Valor:* R$ ${priceFormatted}`;
 
   const text = [
-    `✨ *JÔ BOLSAS GLAMOUR* ✨`,
+    `✨ *${storeName}* ✨`,
     ``,
-    `Olá, *Josy*! Gostaria de *comprar* a seguinte peça do catálogo:`,
+    `Olá, *${consultantName}*! Gostaria de *comprar* a seguinte peça do catálogo:`,
     ``,
     `🛍️ *Produto:* ${product.name}`,
     promoLine,
@@ -55,29 +63,45 @@ export function buildProductPurchaseWhatsAppLink(product: Product, selectedSize?
     `Por favor, me confirme a disponibilidade para envio/retirada e a forma de pagamento! 🤍`,
   ].join('\n');
 
-  return `https://wa.me/${STORE_WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
+  return `https://wa.me/${targetPhone}?text=${encodeURIComponent(text)}`;
 }
 
 /**
  * Link para tirar dúvidas ou consultar uma peça específica no WhatsApp da loja
  */
-export function buildProductConsultationWhatsAppLink(product: Product): string {
+export function buildProductConsultationWhatsAppLink(
+  product: Product,
+  store?: Partial<StoreConfig>
+): string {
+  const storeName = (store?.name || 'JÔ BOLSAS GLAMOUR').toUpperCase();
+  const consultantName = store?.consultantName || 'Josy';
+  const targetPhone = cleanPhoneNumber(store?.whatsappNumber || STORE_WHATSAPP_NUMBER);
   const priceFormatted = product.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+
   const text = [
-    `✨ *JÔ BOLSAS GLAMOUR* ✨`,
+    `✨ *${storeName}* ✨`,
     ``,
-    `Olá, *Josy*! Gostaria de consultar detalhes da peça *${product.name}* (R$ ${priceFormatted} - Ref #${product.id}).`,
+    `Olá, *${consultantName}*! Gostaria de consultar detalhes da peça *${product.name}* (R$ ${priceFormatted} - Ref #${product.id}).`,
     `Gostaria de saber mais sobre caimento, medidas e disponibilidade. 🤍`,
   ].join('\n');
 
-  return `https://wa.me/${STORE_WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
+  return `https://wa.me/${targetPhone}?text=${encodeURIComponent(text)}`;
 }
 
 /**
- * Retorna o texto do comprovante quando a CLIENTE solicita no site:
- * A mensagem inicial identifica a vendedora JOSY com dados idênticos de entrega ou retirada!
+ * Retorna o texto do comprovante quando a CLIENTE solicita no site
  */
-export function getClientOrderPlainText(order: MalaOrder): string {
+export function getClientOrderPlainText(
+  order: MalaOrder,
+  store?: Partial<StoreConfig>
+): string {
+  const storeName = (store?.name || 'JÔ BOLSAS GLAMOUR').toUpperCase();
+  const consultantName = store?.consultantName || 'Josy';
+  const trialHours = store?.trialHours || 48;
+  const storeLocation = store?.address && store?.city
+    ? `${store.name || 'Loja física'} - ${store.address}, ${store.city}`
+    : 'Jô Bolsas Glamour - Rua: Dr José Ranieri N 5-28, Bauru - SP';
+
   const itemsList = order.items.map((item, idx) => {
     const p = item.product;
     const isBagOrWallet =
@@ -97,7 +121,7 @@ export function getClientOrderPlainText(order: MalaOrder): string {
 
   const isPickup = order.deliveryType === 'pickup' || !order.address || order.address.toLowerCase().includes('retirada');
   const locationLines = isPickup
-    ? [`📍 *Modalidade:* Retirada presencial na loja física (Jô Bolsas Glamour - Rua: Dr José Ranieri N 5-28, Bauru - SP)`]
+    ? [`📍 *Modalidade:* Retirada presencial na loja física (${storeLocation})`]
     : [
         `📍 *Modalidade:* Entrega em domicílio`,
         `📍 *Endereço de Entrega:* ${order.address}${order.neighborhood ? `, ${order.neighborhood}` : ''}${order.city ? ` - ${order.city}` : ''}`,
@@ -105,9 +129,9 @@ export function getClientOrderPlainText(order: MalaOrder): string {
       ];
 
   return [
-    `✨ *JÔ BOLSAS GLAMOUR - Mala Digital* ✨`,
+    `✨ *${storeName} - Mala Digital* ✨`,
     ``,
-    `Olá, *${order.customerName}*! Aqui é a *Josy* da *JÔ BOLSAS GLAMOUR* 🤍`,
+    `Olá, *${order.customerName}*! Aqui é a *${consultantName}* da *${storeName}* 🤍`,
     `Recebi seu pedido de mala para provar em casa e já estou separando suas peças e bolsas com todo carinho!`,
     ``,
     `📋 *Protocolo da Mala:* N° ${order.id}`,
@@ -119,16 +143,26 @@ export function getClientOrderPlainText(order: MalaOrder): string {
     itemsList || 'Nenhum item selecionado.',
     ``,
     `💰 *Total Consignado:* R$ ${totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
-    `ℹ️ *Lembrete:* Você tem 48h para provar no seu espelho com tranquilidade e só acerta o que decidir ficar!`,
+    `ℹ️ *Lembrete:* Você tem ${trialHours}h para provar no seu espelho com tranquilidade e só acerta o que decidir ficar!`,
     ``,
-    `Qualquer dúvida estou à sua disposição por aqui! Um beijo, Josy 🤍`,
+    `Qualquer dúvida estou à sua disposição por aqui! Um beijo, ${consultantName} 🤍`,
   ].join('\n');
 }
 
 /**
- * Texto enviado pelo CLIENTE para o WhatsApp oficial da LOJA / JOSY ao agendar no site
+ * Texto enviado pelo CLIENTE para o WhatsApp oficial da LOJA / CONSULTORA ao agendar no site
  */
-export function getClientToStoreOrderPlainText(order: MalaOrder): string {
+export function getClientToStoreOrderPlainText(
+  order: MalaOrder,
+  store?: Partial<StoreConfig>
+): string {
+  const storeName = (store?.name || 'JÔ BOLSAS GLAMOUR').toUpperCase();
+  const consultantName = store?.consultantName || 'Josy';
+  const trialHours = store?.trialHours || 48;
+  const storeLocation = store?.address && store?.city
+    ? `${store.name || 'Loja física'} - ${store.address}, ${store.city}`
+    : 'Jô Bolsas Glamour - Rua: Dr José Ranieri N 5-28, Bauru - SP';
+
   const itemsList = order.items.map((item, idx) => {
     const p = item.product;
     const isBagOrWallet =
@@ -148,7 +182,7 @@ export function getClientToStoreOrderPlainText(order: MalaOrder): string {
 
   const isPickup = order.deliveryType === "pickup" || !order.address || order.address.toLowerCase().includes("retirada");
   const locationLines = isPickup
-    ? [`📍 *Modalidade:* Retirada presencial na loja física (Jô Bolsas Glamour - Rua: Dr José Ranieri N 5-28, Bauru - SP)`]
+    ? [`📍 *Modalidade:* Retirada presencial na loja física (${storeLocation})`]
     : [
         `📍 *Modalidade:* Entrega em domicílio`,
         `📍 *Endereço de Entrega:* ${order.address}${order.neighborhood ? `, ${order.neighborhood}` : ""}${order.city ? ` - ${order.city}` : ""}`,
@@ -156,9 +190,9 @@ export function getClientToStoreOrderPlainText(order: MalaOrder): string {
       ];
 
   return [
-    `✨ *JÔ BOLSAS GLAMOUR - Novo Agendamento de Mala* ✨`,
+    `✨ *${storeName} - Novo Agendamento de Mala* ✨`,
     ``,
-    `Olá, *Josy*! Me chamo *${order.customerName}* (WhatsApp: ${order.customerPhone}) e acabei de agendar minha mala pelo site! 🤍`,
+    `Olá, *${consultantName}*! Me chamo *${order.customerName}* (WhatsApp: ${order.customerPhone}) e acabei de agendar minha mala pelo site! 🤍`,
     ``,
     `📋 *Protocolo da Mala:* N° ${order.id}`,
     `🗓 *Data Agendada:* ${order.scheduledDate} (${order.scheduledTimeSlot})`,
@@ -169,34 +203,51 @@ export function getClientToStoreOrderPlainText(order: MalaOrder): string {
     itemsList || "Nenhum item selecionado.",
     ``,
     `💰 *Total Consignado:* R$ ${totalValue.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`,
-    `ℹ️ *Modalidade:* Provador em casa por 48 horas (só acerto as peças que decidir ficar)`,
+    `ℹ️ *Modalidade:* Provador em casa por ${trialHours} horas (só acerto as peças que decidir ficar)`,
     ``,
     `Por favor, me confirme o recebimento do agendamento! Muito obrigada! 🤍`,
   ].join("\n");
 }
 
 /**
- * Link que envia o pedido da CLIENTE diretamente para o WhatsApp padrão da LOJA (Josy)
+ * Link que envia o pedido da CLIENTE diretamente para o WhatsApp oficial da LOJA
  */
-export function buildClientToStoreWhatsAppLink(order: MalaOrder): string {
-  const text = getClientToStoreOrderPlainText(order);
-  return `https://wa.me/${STORE_WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
+export function buildClientToStoreWhatsAppLink(
+  order: MalaOrder,
+  store?: Partial<StoreConfig>
+): string {
+  const targetPhone = cleanPhoneNumber(store?.whatsappNumber || STORE_WHATSAPP_NUMBER);
+  const text = getClientToStoreOrderPlainText(order, store);
+  return `https://wa.me/${targetPhone}?text=${encodeURIComponent(text)}`;
 }
 
 /**
  * Link direcionado ao WhatsApp da CLIENTE quando a solicitação é finalizada.
  */
-export function buildClientConfirmationWhatsAppLink(order: MalaOrder): string {
+export function buildClientConfirmationWhatsAppLink(
+  order: MalaOrder,
+  store?: Partial<StoreConfig>
+): string {
   const phone = cleanPhoneNumber(order.customerPhone);
-  const text = getClientOrderPlainText(order);
+  const text = getClientOrderPlainText(order, store);
   return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
 }
 
 /**
- * Retorna o texto quando a VENDEDORA JOSY monta a mala e envia para a cliente:
- * A mensagem inicial identifica a vendedora JOSY com dados idênticos de entrega ou retirada!
+ * Retorna o texto quando a VENDEDORA monta a mala e envia para a cliente
  */
-export function getStylistOrderPlainText(order: MalaOrder, customLetter?: string): string {
+export function getStylistOrderPlainText(
+  order: MalaOrder, 
+  customLetter?: string,
+  store?: Partial<StoreConfig>
+): string {
+  const storeName = (store?.name || 'JÔ BOLSAS GLAMOUR').toUpperCase();
+  const consultantName = store?.consultantName || 'Josy';
+  const trialHours = store?.trialHours || 48;
+  const storeLocation = store?.address && store?.city
+    ? `${store.name || 'Loja física'} - ${store.address}, ${store.city}`
+    : 'Jô Bolsas Glamour - Rua: Dr José Ranieri N 5-28, Bauru - SP';
+
   const itemsList = order.items.map((item, idx) => {
     const p = item.product;
     const isBagOrWallet =
@@ -221,7 +272,7 @@ export function getStylistOrderPlainText(order: MalaOrder, customLetter?: string
 
   const isPickup = order.deliveryType === 'pickup' || !order.address || order.address.toLowerCase().includes('retirada');
   const locationLines = isPickup
-    ? [`📍 *Modalidade:* Retirada presencial na loja física (Jô Bolsas Glamour - Rua: Dr José Ranieri N 5-28, Bauru - SP)`]
+    ? [`📍 *Modalidade:* Retirada presencial na loja física (${storeLocation})`]
     : [
         `📍 *Modalidade:* Entrega em domicílio`,
         `📍 *Endereço de Entrega:* ${order.address}${order.neighborhood ? `, ${order.neighborhood}` : ''}${order.city ? ` - ${order.city}` : ''}`,
@@ -229,12 +280,12 @@ export function getStylistOrderPlainText(order: MalaOrder, customLetter?: string
       ];
 
   return [
-    `✨ *JÔ BOLSAS GLAMOUR - Mala Digital* ✨`,
+    `✨ *${storeName} - Mala Digital* ✨`,
     ``,
-    `Olá, *${order.customerName}*! Aqui é a *Josy* da *JÔ BOLSAS GLAMOUR* 🤍`,
-    `Preparei sua *Mala N° ${order.id}* com *${order.items.length} itens* exclusivos para seu provador de 48 horas!`,
+    `Olá, *${order.customerName}*! Aqui é a *${consultantName}* da *${storeName}* 🤍`,
+    `Preparei sua *Mala N° ${order.id}* com *${order.items.length} itens* exclusivos para seu provador de ${trialHours} horas!`,
     ``,
-    `💌 *Recadinho da Josy:*`,
+    `💌 *Recadinho da ${consultantName}:*`,
     `"${letterText}"`,
     ``,
     `📋 *Protocolo da Mala:* N° ${order.id}`,
@@ -246,34 +297,41 @@ export function getStylistOrderPlainText(order: MalaOrder, customLetter?: string
     itemsList || 'Nenhum item selecionado.',
     ``,
     `💰 *Total Consignado:* R$ ${totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
-    `ℹ️ *Lembrete:* Você tem 48 horas para provar com seus sapatos e espelho com total calma. Você só paga o que amar!`,
+    `ℹ️ *Lembrete:* Você tem ${trialHours} horas para provar com seus sapatos e espelho com total calma. Você só paga o que amar!`,
     ``,
-    `Me confirme se está tudo certinho por aqui! Um beijo, Josy 🤍`,
+    `Me confirme se está tudo certinho por aqui! Um beijo, ${consultantName} 🤍`,
   ].join('\n');
 }
 
 /**
- * Link acionado pela VENDEDORA JOSY no painel para falar diretamente
+ * Link acionado pela VENDEDORA no painel para falar diretamente
  * com a CLIENTE no WhatsApp dela, enviando a seleção completa.
  */
 export function buildStylistToClientWhatsAppLink(
   order: MalaOrder,
-  customLetter?: string
+  customLetter?: string,
+  store?: Partial<StoreConfig>
 ): string {
   const phone = cleanPhoneNumber(order.customerPhone);
-  const text = getStylistOrderPlainText(order, customLetter);
+  const text = getStylistOrderPlainText(order, customLetter, store);
   return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
 }
 
 /**
  * Link para a cliente falar com o atendimento da loja.
  */
-export function buildStoreConciergeWhatsAppLink(order?: MalaOrder): string {
-  const storePhone = STORE_WHATSAPP_NUMBER;
+export function buildStoreConciergeWhatsAppLink(
+  order?: MalaOrder,
+  store?: Partial<StoreConfig>
+): string {
+  const storePhone = cleanPhoneNumber(store?.whatsappNumber || STORE_WHATSAPP_NUMBER);
+  const storeName = store?.name || 'Jô Bolsas Glamour';
+  const consultantName = store?.consultantName || 'Josy';
+
   if (!order) {
-    const defaultText = `Olá Josy da Jô Bolsas Glamour! Gostaria de tirar dúvidas sobre produtos, compras e provador em casa.`;
+    const defaultText = `Olá ${consultantName} da ${storeName}! Gostaria de tirar dúvidas sobre produtos, compras e provador em casa.`;
     return `https://wa.me/${storePhone}?text=${encodeURIComponent(defaultText)}`;
   }
-  const text = `Olá Josy da Jô Bolsas Glamour! Gostaria de falar sobre a minha Mala N° ${order.id} agendada para ${order.scheduledDate}.`;
+  const text = `Olá ${consultantName} da ${storeName}! Gostaria de falar sobre a minha Mala N° ${order.id} agendada para ${order.scheduledDate}.`;
   return `https://wa.me/${storePhone}?text=${encodeURIComponent(text)}`;
 }

@@ -2,6 +2,7 @@ import React from 'react';
 import { X, Trash2, Calendar, ShieldCheck, ArrowRight, Sparkles, Clock } from 'lucide-react';
 import { MalaItem } from '../types';
 import { MAX_MALA_ITEMS } from '../data/products';
+import { useStore } from '../contexts/StoreContext';
 
 interface MalaDrawerProps {
   isOpen: boolean;
@@ -24,10 +25,13 @@ export const MalaDrawer: React.FC<MalaDrawerProps> = ({
   onOpenAgendamento,
   onExploreCatalog,
 }) => {
+  const { currentStore } = useStore();
   if (!isOpen) return null;
 
+  const maxItems = currentStore.maxMalaItems || MAX_MALA_ITEMS;
+  const trialHours = currentStore.trialHours || 48;
   const totalConsignado = malaItems.reduce((acc, item) => acc + item.product.price, 0);
-  const remainingSlots = MAX_MALA_ITEMS - malaItems.length;
+  const remainingSlots = maxItems - malaItems.length;
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden">
@@ -45,10 +49,10 @@ export const MalaDrawer: React.FC<MalaDrawerProps> = ({
             <div className="flex items-center justify-between">
               <div>
                 <span className="text-[11px] uppercase tracking-wider text-[#B84E67] font-semibold">
-                  Provador Particular · 48 Horas em Casa
+                  Provador Particular · {trialHours} Horas em Casa
                 </span>
                 <h2 className="font-editorial text-2xl font-medium text-[#181316]">
-                  Mala Jô Bolsas Glamour
+                  Mala {currentStore.name}
                 </h2>
               </div>
               <button
@@ -207,7 +211,7 @@ export const MalaDrawer: React.FC<MalaDrawerProps> = ({
                 <div className="flex items-start gap-1.5 text-[11px] text-[#5A4D54] bg-white p-2.5 rounded-lg border border-[#F2DEE4]">
                   <ShieldCheck className="w-4 h-4 text-[#B84E67] shrink-0 mt-0.5" />
                   <span>
-                    <strong>Consignação Segura:</strong> Sem cobrança antecipada. Você tem 48h para provar tudo no seu quarto e acerta apenas as peças e bolsas que decidir ficar!
+                    <strong>Consignação Segura:</strong> Sem cobrança antecipada. Você tem {trialHours}h para provar tudo no seu quarto e acerta apenas as peças e bolsas que decidir ficar!
                   </span>
                 </div>
               </div>

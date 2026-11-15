@@ -22,7 +22,7 @@ export const DEFAULT_SPECIAL_DATE_SUGGESTIONS: SpecialDatePromotion[] = [
     whatsappMessage: 'Olá Josy! Vi o Especial de Natal na loja virtual e gostaria de ver as novidades e bolsas para presentear!',
     themeColor: 'natal',
     animationEffect: 'sparkles',
-    isActive: true,
+    isActive: false,
     highlightCategory: 'Promoções',
     targetDateText: 'Válido para as Festas de Dezembro',
     showReopenBadge: true,
@@ -41,7 +41,7 @@ export const DEFAULT_SPECIAL_DATE_SUGGESTIONS: SpecialDatePromotion[] = [
     whatsappMessage: 'Olá Josy! Amei a seleção de Réveillon no site e quero garantir minha bolsa e look para a virada!',
     themeColor: 'reveillon',
     animationEffect: 'shimmer',
-    isActive: true,
+    isActive: false,
     highlightCategory: 'Bolsas',
     targetDateText: 'Especial Noite da Virada',
     showReopenBadge: true,
@@ -60,7 +60,7 @@ export const DEFAULT_SPECIAL_DATE_SUGGESTIONS: SpecialDatePromotion[] = [
     whatsappMessage: 'Olá Josy! Vi o Especial do Dia das Mulheres e quero ver as opções selecionadas para esta semana!',
     themeColor: 'mulheres',
     animationEffect: 'pulse',
-    isActive: true,
+    isActive: false,
     highlightCategory: 'Todas',
     targetDateText: 'Semana Especial da Mulher',
     showReopenBadge: true,
@@ -79,7 +79,7 @@ export const DEFAULT_SPECIAL_DATE_SUGGESTIONS: SpecialDatePromotion[] = [
     whatsappMessage: 'Olá Josy! Quero ajuda para escolher uma bolsa ou presente lindo de Dia das Mães!',
     themeColor: 'maes',
     animationEffect: 'gentle',
-    isActive: true,
+    isActive: false,
     highlightCategory: 'Bolsas',
     targetDateText: 'Celebre o Amor de Mãe',
     showReopenBadge: true,
@@ -98,7 +98,7 @@ export const DEFAULT_SPECIAL_DATE_SUGGESTIONS: SpecialDatePromotion[] = [
     whatsappMessage: 'Olá Josy! Vi o Especial do Dia dos Namorados e quero ver dicas de presentes encantadores!',
     themeColor: 'namorados',
     animationEffect: 'pulse',
-    isActive: true,
+    isActive: false,
     highlightCategory: 'Todas',
     targetDateText: 'Especial Dia dos Namorados',
     showReopenBadge: true,
@@ -117,7 +117,7 @@ export const DEFAULT_SPECIAL_DATE_SUGGESTIONS: SpecialDatePromotion[] = [
     whatsappMessage: 'Olá Josy! Quero ver looks confortáveis e elegantes para o almoço do Dia dos Pais!',
     themeColor: 'pais',
     animationEffect: 'gentle',
-    isActive: true,
+    isActive: false,
     highlightCategory: 'Todas',
     targetDateText: 'Celebre com Estilo',
     showReopenBadge: true,
@@ -136,7 +136,7 @@ export const DEFAULT_SPECIAL_DATE_SUGGESTIONS: SpecialDatePromotion[] = [
     whatsappMessage: 'Olá Josy! Quero garantir peças da Black Friday antes que esgotem!',
     themeColor: 'blackfriday',
     animationEffect: 'sparkles',
-    isActive: true,
+    isActive: false,
     highlightCategory: 'Promoções',
     targetDateText: 'Apenas Enquanto Durarem os Estoques',
     showReopenBadge: true,
@@ -155,7 +155,7 @@ export const DEFAULT_SPECIAL_DATE_SUGGESTIONS: SpecialDatePromotion[] = [
     whatsappMessage: 'Olá Josy! Parabéns pelo Aniversário da Jô Bolsas! Quero ver as novidades da semana!',
     themeColor: 'aniversario',
     animationEffect: 'sparkles',
-    isActive: true,
+    isActive: false,
     highlightCategory: 'Todas',
     targetDateText: 'Semana de Aniversário',
     showReopenBadge: true,
@@ -174,15 +174,17 @@ export const DEFAULT_SPECIAL_DATE_SUGGESTIONS: SpecialDatePromotion[] = [
     whatsappMessage: 'Olá Josy! Vi a promoção relâmpago no site e quero saber quais modelos ainda estão disponíveis!',
     themeColor: 'rose',
     animationEffect: 'pulse',
-    isActive: true,
+    isActive: false,
     highlightCategory: 'Promoções',
     targetDateText: 'Poucas Peças Disponíveis',
     showReopenBadge: true,
   },
 ];
 
+export const SPECIAL_DATE_DISABLED_MIGRATION_KEY = 'jb_special_date_disabled_v2';
+
 /**
- * Obtém a campanha configurada atualmente. Se não existir, retorna a sugestão de Natal por padrão.
+ * Obtém a campanha configurada atualmente. Por padrão retorna desativada.
  */
 export function getStoredSpecialPromotion(): SpecialDatePromotion {
   try {
@@ -190,13 +192,23 @@ export function getStoredSpecialPromotion(): SpecialDatePromotion {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object' && parsed.title) {
+        if (!localStorage.getItem(SPECIAL_DATE_DISABLED_MIGRATION_KEY)) {
+          const disabledCampaign: SpecialDatePromotion = {
+            ...(parsed as SpecialDatePromotion),
+            isActive: false,
+          };
+          localStorage.setItem(SPECIAL_DATE_STORAGE_KEY, JSON.stringify(disabledCampaign));
+          localStorage.setItem(SPECIAL_DATE_DISABLED_MIGRATION_KEY, 'true');
+          return disabledCampaign;
+        }
         return parsed as SpecialDatePromotion;
       }
     }
+    localStorage.setItem(SPECIAL_DATE_DISABLED_MIGRATION_KEY, 'true');
   } catch (err) {
     console.error('Erro ao ler campanha de data especial do localStorage:', err);
   }
-  return DEFAULT_SPECIAL_DATE_SUGGESTIONS[0]; // Padrão Natal
+  return { ...DEFAULT_SPECIAL_DATE_SUGGESTIONS[0], isActive: false };
 }
 
 /**

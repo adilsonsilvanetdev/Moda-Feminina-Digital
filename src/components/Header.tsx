@@ -3,6 +3,7 @@ import { ShoppingBag, Lock, ArrowLeft, Check, Flame } from 'lucide-react';
 import { MalaItem } from '../types';
 import { MAX_MALA_ITEMS } from '../data/products';
 import { JoBolsasLogo } from './JoBolsasLogo';
+import { useStore } from '../contexts/StoreContext';
 
 interface HeaderProps {
   malaItems: MalaItem[];
@@ -27,6 +28,8 @@ export const Header: React.FC<HeaderProps> = ({
   onNavigateToStore,
   onScrollToPromotions,
 }) => {
+  const { currentStore, isDefaultStore } = useStore();
+
   const handleGoToStore = () => {
     if (onNavigateToStore) {
       onNavigateToStore('Todas');
@@ -72,9 +75,25 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             onClick={handleGoToStore}
             className="text-left group cursor-pointer flex items-center"
-            aria-label="Ir para página inicial Jô Bolsas Glamour"
+            aria-label={`Ir para página inicial ${currentStore.name}`}
           >
-            <JoBolsasLogo variant="full" size="md" />
+            {isDefaultStore ? (
+              <JoBolsasLogo variant="full" size="md" />
+            ) : (
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-[#181316] to-[#3A2D35] flex items-center justify-center text-white font-editorial text-xl font-bold shadow-sm border border-[#F2BAC7]/40 shrink-0">
+                  {currentStore.name.charAt(0)}
+                </div>
+                <div className="leading-tight">
+                  <div className="font-editorial text-base sm:text-lg font-bold text-[#181316] tracking-tight group-hover:text-[#B84E67] transition-colors">
+                    {currentStore.name}
+                  </div>
+                  <div className="text-[10px] uppercase tracking-widest text-[#B84E67] font-semibold">
+                    {currentStore.city || 'Provador Digital'}
+                  </div>
+                </div>
+              </div>
+            )}
           </button>
 
           {/* Zone 2: Customer Navigation links (Desktop) */}

@@ -1,0 +1,338 @@
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import { StoreConfig } from '../types';
+import { 
+  DEFAULT_STORE, 
+  DEFAULT_STORE_SLUG, 
+  DEFAULT_STORE_ID,
+  getStoredStores, 
+  saveStoredStores, 
+  getStoredCurrentStoreSlug, 
+  saveStoredCurrentStoreSlug 
+} from '../data/defaultStores';
+
+interface StoreContextType {
+  currentStore: StoreConfig;
+  allStores: StoreConfig[];
+  isDefaultStore: boolean;
+  switchStore: (slugOrId: string) => void;
+  saveStoreConfig: (updatedStore: StoreConfig) => void;
+  createStore: (newStoreData: Omit<StoreConfig, 'id' | 'isDefault'>) => StoreConfig;
+  deleteStore: (storeId: string) => void;
+  getStoreShareUrl: (slug?: string) => string;
+}
+
+const StoreContext = createContext<StoreContextType | undefined>(undefined);
+
+/**
+ * Função segura e à prova de falhas para detectar a loja inicial
+ */
+function resolveInitialStoreSlug(availableStores: StoreConfig[]): string {
+  if (typeof window === 'undefined') return DEFAULT_STORE_SLUG;
+
+  try {
+    // 1. Verificação por parâmetro de URL (?loja=... ou ?store=... ou ?dominio=...)
+    if (window.location && window.location.search) {
+      const urlParams = new URLSearchParams(window.location.search);
+      const queryLoja = urlParams.get('loja') || urlParams.get('store');
+      if (queryLoja && queryLoja.trim()) {
+        return queryLoja.toLowerCase().trim();
+      }
+
+      const queryDomain = urlParams.get('dominio') || urlParams.get('domain');
+      if (queryDomain && queryDomain.trim()) {
+        const cleanTargetDomain = queryDomain
+          .toLowerCase()
+          .trim()
+          .replace(/^https?:\/\//, '')
+          .replace(/^www\./, '')
+          .replace(/\/.*$/, '');
+
+        const matchDomainParam = (availableStores || []).find((s) => {
+          if (!s || !s.customDomain) return false;
+          const clean = s.customDomain
+            .toLowerCase()
+            .trim()
+            .replace(/^https?:\/\//, '')
+            .replace(/^www\./, '')
+            .replace(/\/.*$/, '');
+          return clean === cleanTargetDomain;
+        });
+
+        if (matchDomainParam && matchDomainParam.slug) {
+          return matchDomainParam.slug;
+        }
+      }
+    }
+
+    // 2. Verificação por Hostname / Domínio Próprio
+    if (window.location && window.location.hostname) {
+      const hostname = window.location.hostname.toLowerCase().trim();
+      const cleanHost = hostname.replace(/^www\./, '');
+
+      const isLocalOrPreview =
+        hostname === 'localhost' ||
+        hostname === '127.0.0.1' ||
+        hostname.endsWith('.run.app') ||
+        hostname.endsWith('.web.app') ||
+        hostname.endsWith('.github.dev');
+
+      if (!isLocalOrPreview) {
+        const matchByDomain = (availableStores || []).find((s) => {
+          if (!s || !s.customDomain) return false;
+          const cleanDomain = s.customDomain
+            .toLowerCase()
+            .trim()
+            .replace(/^https?:\/\//, '')
+            .replace(/^www\./, '')
+            .replace(/\/.*$/, '');
+          return cleanDomain === cleanHost || cleanDomain === hostname;
+        });
+
+        if (matchByDomain && matchByDomain.slug) {
+          return matchByDomain.slug;
+        }
+
+        // Subdomínio (ex: boutiquechic.meusistema.com.br)
+        const hostParts = hostname.split('.');
+        if (hostParts.length > 2) {
+          const potentialSub = hostParts[0].toLowerCase().trim();
+          const matchSub = (availableStores || []).find(
+            (s) =>
+              (s && s.subdomain && s.subdomain.toLowerCase().trim() === potentialSub) ||
+              (s && s.slug && s.slug.toLowerCase().trim() === potentialSub)
+          );
+          if (matchSub && matchSub.slug) {
+            return matchSub.slug;
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Detecção de loja via URL/Hostname em modo fallback:', err);
+  }
+
+  // 3. Fallback seguro
+  return getStoredCurrentStoreSlug() || DEFAULT_STORE_SLUG;
+}
+
+export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [stores, setStores] = useState<StoreConfig[]>(() => {
+    try {
+      const loaded = getStoredStores();
+      if (Array.isArray(loaded) && loaded.length > 0) return loaded;
+    } catch {}
+    return [DEFAULT_STORE];
+  });
+
+  const [currentStoreSlug, setCurrentStoreSlug] = useState<string>(() => {
+    try {
+      const loadedStores = getStoredStores();
+      return resolveInitialStoreSlug(loadedStores);
+    } catch {
+      return DEFAULT_STORE_SLUG;
+    }
+  });
+
+  // Keep stores persisted safely
+  useEffect(() => {
+    try {
+      saveStoredStores(stores);
+    } catch (e) {
+      console.warn('Erro ao persistir lojas:', e);
+    }
+  }, [stores]);
+
+  // Determine the active store object with 100% null/undefined safety
+  const currentStore = useMemo((): StoreConfig => {
+    if (!stores || stores.length === 0) return DEFAULT_STORE;
+
+    const targetSlug = (currentStoreSlug || DEFAULT_STORE_SLUG).toLowerCase().trim();
+
+    const found = stores.find((s) => {
+      if (!s) return false;
+      const sSlug = (s.slug || '').toLowerCase().trim();
+      const sId = (s.id || '').toLowerCase().trim();
+      return sSlug === targetSlug || sId === targetSlug;
+    });
+
+    if (found) {
+      return {
+        ...DEFAULT_STORE,
+        ...found,
+      };
+    }
+
+    const defaultFound = stores.find((s) => s && (s.slug || '').toLowerCase() === DEFAULT_STORE_SLUG);
+    return defaultFound ? { ...DEFAULT_STORE, ...defaultFound } : DEFAULT_STORE;
+  }, [stores, currentStoreSlug]);
+
+  const isDefaultStore = (currentStore.id || '').toLowerCase() === DEFAULT_STORE_ID || 
+                         (currentStore.slug || '').toLowerCase() === DEFAULT_STORE_SLUG;
+
+  // Listen to popstate (navegador avançar/voltar)
+  useEffect(() => {
+    const handlePopState = () => {
+      try {
+        const detected = resolveInitialStoreSlug(stores);
+        setCurrentStoreSlug(detected);
+      } catch {}
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [stores]);
+
+  // Switch store cleanly and safely without crashing in iframes
+  const switchStore = useCallback((slugOrId: string) => {
+    if (!slugOrId) return;
+
+    const target = stores.find((s) => {
+      if (!s) return false;
+      const sSlug = (s.slug || '').toLowerCase().trim();
+      const sId = (s.id || '').toLowerCase().trim();
+      const targetQuery = slugOrId.toLowerCase().trim();
+      return sSlug === targetQuery || sId === targetQuery;
+    });
+
+    const resolvedSlug = target ? target.slug : slugOrId;
+
+    setCurrentStoreSlug(resolvedSlug);
+    saveStoredCurrentStoreSlug(resolvedSlug);
+
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        if (resolvedSlug === DEFAULT_STORE_SLUG) {
+          url.searchParams.delete('loja');
+          url.searchParams.delete('store');
+        } else {
+          url.searchParams.set('loja', resolvedSlug);
+        }
+        window.history.pushState({}, '', url.toString());
+      } catch (err) {
+        // Ignora silenciosamente restrições de iframe em ambientes de preview
+        console.debug('Atualização de history suprimida no iframe:', err);
+      }
+    }
+  }, [stores]);
+
+  // Save / Update store configuration safely
+  const saveStoreConfig = useCallback((updatedStore: StoreConfig) => {
+    if (!updatedStore || !updatedStore.id) return;
+
+    setStores((prev) => {
+      const exists = prev.some((s) => s && s.id === updatedStore.id);
+      let next: StoreConfig[];
+      if (exists) {
+        next = prev.map((s) => (s && s.id === updatedStore.id ? updatedStore : s));
+      } else {
+        next = [...prev, updatedStore];
+      }
+      saveStoredStores(next);
+      return next;
+    });
+
+    if (updatedStore.id === currentStore.id) {
+      setCurrentStoreSlug(updatedStore.slug);
+      saveStoredCurrentStoreSlug(updatedStore.slug);
+    }
+  }, [currentStore.id]);
+
+  // Create a brand new store
+  const createStore = useCallback((newStoreData: Omit<StoreConfig, 'id' | 'isDefault'>) => {
+    const cleanSlug = newStoreData.slug
+      ? newStoreData.slug.toLowerCase().trim().replace(/[^a-z0-9-]/g, '-')
+      : (newStoreData.name || 'loja').toLowerCase().trim().replace(/[^a-z0-9-]/g, '-');
+
+    const newStore: StoreConfig = {
+      ...DEFAULT_STORE,
+      ...newStoreData,
+      id: `store-${Date.now()}`,
+      slug: cleanSlug || `loja-${Date.now()}`,
+      isDefault: false,
+      trialHours: newStoreData.trialHours || 48,
+      maxMalaItems: newStoreData.maxMalaItems || 15,
+      pin: newStoreData.pin || '1234',
+    };
+
+    setStores((prev) => {
+      const next = [...prev, newStore];
+      saveStoredStores(next);
+      return next;
+    });
+
+    return newStore;
+  }, []);
+
+  // Delete a non-default store
+  const deleteStore = useCallback((storeId: string) => {
+    if (storeId === DEFAULT_STORE_ID) {
+      console.warn('A loja principal (Jô Bolsas Glamour) não pode ser excluída.');
+      return;
+    }
+    setStores((prev) => {
+      const next = prev.filter((s) => s && s.id !== storeId);
+      saveStoredStores(next);
+      return next;
+    });
+    if (currentStore.id === storeId) {
+      switchStore(DEFAULT_STORE_SLUG);
+    }
+  }, [currentStore.id, switchStore]);
+
+  // Generate shareable URL safely
+  const getStoreShareUrl = useCallback((slug?: string) => {
+    const targetSlug = slug || currentStore.slug || DEFAULT_STORE_SLUG;
+    const targetStore = (stores || []).find((s) => s && (s.slug === targetSlug || s.id === targetSlug)) || currentStore;
+
+    if (typeof window === 'undefined') return '';
+
+    try {
+      if (targetStore && targetStore.customDomain) {
+        const clean = targetStore.customDomain.replace(/^https?:\/\//, '').trim();
+        return `https://${clean}`;
+      }
+
+      const base = `${window.location.origin}${window.location.pathname}`;
+      if (targetSlug === DEFAULT_STORE_SLUG) {
+        return base;
+      }
+      return `${base}?loja=${encodeURIComponent(targetSlug)}`;
+    } catch {
+      return '';
+    }
+  }, [currentStore, stores]);
+
+  return (
+    <StoreContext.Provider
+      value={{
+        currentStore,
+        allStores: stores,
+        isDefaultStore,
+        switchStore,
+        saveStoreConfig,
+        createStore,
+        deleteStore,
+        getStoreShareUrl,
+      }}
+    >
+      {children}
+    </StoreContext.Provider>
+  );
+};
+
+export const useStore = (): StoreContextType => {
+  const context = useContext(StoreContext);
+  if (!context) {
+    return {
+      currentStore: DEFAULT_STORE,
+      allStores: [DEFAULT_STORE],
+      isDefaultStore: true,
+      switchStore: () => {},
+      saveStoreConfig: () => {},
+      createStore: () => DEFAULT_STORE,
+      deleteStore: () => {},
+      getStoreShareUrl: () => (typeof window !== 'undefined' ? window.location.href : ''),
+    };
+  }
+  return context;
+};

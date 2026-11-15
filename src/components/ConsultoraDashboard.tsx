@@ -15,8 +15,10 @@ import {
 import { EditProductModal } from './EditProductModal';
 import { SpecialDatesManager } from './SpecialDatesManager';
 import { SupabaseSyncManager } from './SupabaseSyncManager';
+import { StoreManager } from './StoreManager';
 import { getStoredSpecialPromotion } from '../utils/specialDatesStorage';
 import { isSupabaseConfigured } from '../services/supabaseClient';
+import { useStore } from '../contexts/StoreContext';
 
 interface ConsultoraDashboardProps {
   orders: MalaOrder[];
@@ -59,8 +61,9 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
   onProductsUpdatedFromCloud,
   onShowToast,
 }) => {
-  // Navigation tabs: 'create', 'products', 'specialDates', 'orders', 'supabase'
-  const [activeTab, setActiveTab] = useState<'create' | 'products' | 'specialDates' | 'orders' | 'supabase'>('create');
+  const { currentStore, allStores, isDefaultStore, saveStoreConfig } = useStore();
+  // Navigation tabs: 'create', 'products', 'specialDates', 'orders', 'supabase', 'stores'
+  const [activeTab, setActiveTab] = useState<'create' | 'products' | 'specialDates' | 'orders' | 'supabase' | 'stores'>('create');
   const [isChangingPin, setIsChangingPin] = useState(false);
   const [newPinValue, setNewPinValue] = useState('');
   const [pinChangeSuccess, setPinChangeSuccess] = useState(false);
@@ -214,8 +217,9 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
     if (existsIndex >= 0) {
       setSelectedItems((prev) => prev.filter((it) => it.product.id !== product.id));
     } else {
-      if (selectedItems.length >= MAX_MALA_ITEMS) {
-        alert(`A mala atingiu o limite de ${MAX_MALA_ITEMS} peças.`);
+      const maxLimit = currentStore.maxMalaItems || MAX_MALA_ITEMS;
+      if (selectedItems.length >= maxLimit) {
+        if (onShowToast) onShowToast(`A mala atingiu o limite de ${maxLimit} peças.`);
         return;
       }
       setSelectedItems((prev) => [
@@ -289,7 +293,8 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
       curationMode: 'stylist',
       stylistNote: stylistLetter,
       status: 'em_separacao',
-      createdAt: 'Criada pela Vendedora Josy',
+      createdAt: `Criada pela Vendedora ${currentStore.consultantName || 'Josy'}`,
+      storeId: currentStore.id,
     };
   }, [
     createdSuccessOrder,
@@ -306,15 +311,16 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
     timeSlot,
     selectedItems,
     stylistLetter,
+    currentStore,
   ]);
 
   const liveWhatsAppText = useMemo(() => {
-    return getStylistOrderPlainText(draftOrder, stylistLetter);
-  }, [draftOrder, stylistLetter]);
+    return getStylistOrderPlainText(draftOrder, stylistLetter, currentStore);
+  }, [draftOrder, stylistLetter, currentStore]);
 
   const liveWhatsAppLink = useMemo(() => {
-    return buildStylistToClientWhatsAppLink(draftOrder, stylistLetter);
-  }, [draftOrder, stylistLetter]);
+    return buildStylistToClientWhatsAppLink(draftOrder, stylistLetter, currentStore);
+  }, [draftOrder, stylistLetter, currentStore]);
 
   const handleCopyMessage = () => {
     navigator.clipboard.writeText(liveWhatsAppText);
@@ -384,14 +390,14 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
             <div className="flex items-center gap-2">
               <span className="text-xs uppercase tracking-widest text-[#F5BAC7] font-semibold flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-[#F5BAC7]" />
-                Área da Vendedora Josy · Jô Bolsas Glamour
+                Área da Vendedora {currentStore.consultantName || 'Josy'} · {currentStore.name}
               </span>
             </div>
             <h1 className="font-editorial text-2xl sm:text-3xl font-medium mt-1 text-white">
               Montar Mala para Cliente & Gestão de Provadores
             </h1>
             <p className="text-xs text-[#D9C4CC] mt-1 max-w-2xl">
-              Escolha os produtos para a cliente, preencha os dados de entrega ou retirada e envie com mensagem personalizada assinada por Josy direto para o WhatsApp.
+              Escolha os produtos para a cliente, preencha os dados de entrega ou retirada e envie com mensagem personalizada assinada por {currentStore.consultantName || 'Josy'} direto para o WhatsApp.
             </p>
           </div>
 
@@ -399,10 +405,10 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
             <button
               onClick={() => setIsChangingPin(true)}
               className="px-3 py-2 bg-[#251E22] text-[#F0D5DD] hover:text-white hover:bg-[#32282E] border border-[#F2BAC7]/30 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-              title="Alterar o PIN / Senha de acesso da Josy"
+              title={`Alterar o PIN / Senha de acesso de ${currentStore.consultantName || 'Josy'}`}
             >
               <KeyRound className="w-3.5 h-3.5 text-[#F5BAC7]" />
-              <span>Senha da Josy</span>
+              <span>Senha de {currentStore.consultantName || 'Josy'}</span>
             </button>
             <button
               onClick={() => setIsChangingDbPin(true)}
@@ -435,10 +441,10 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
         </div>
       </div>
 
-      {/* Main Tab Controls - Grid Responsiva: Celular (2 colunas + BD destaque), Tablet (3 colunas) e PC (5 colunas lado a lado) */}
+      {/* Main Tab Controls - Grid Responsiva: Celular (2 colunas), Tablet (3 colunas) e PC (6 colunas lado a lado) */}
       <div className="bg-white border-b border-[#F2DEE4] sticky top-0 z-20 shadow-xs">
         <div className="max-w-7xl mx-auto px-2 sm:px-4 lg:px-8 py-2 sm:py-2.5">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5 sm:gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 sm:gap-2">
             
             {/* Opção 1: Montar Mala */}
             <button
@@ -455,7 +461,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                 <span className="truncate">Montar Mala</span>
               </div>
               <span className="bg-[#B84E67] text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold shrink-0">
-                {selectedItems.length}/{MAX_MALA_ITEMS}
+                {selectedItems.length}/{currentStore.maxMalaItems || MAX_MALA_ITEMS}
               </span>
             </button>
 
@@ -520,10 +526,10 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
               </span>
             </button>
 
-            {/* Opção 5: Banco de Dados - Sempre Visível no Celular, Tablet e PC */}
+            {/* Opção 5: Banco de Dados */}
             <button
               onClick={() => setActiveTab('supabase')}
-              className={`px-2.5 py-2 sm:px-3 sm:py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-1.5 transition-all cursor-pointer border col-span-2 sm:col-span-1 lg:col-span-1 ${
+              className={`px-2.5 py-2 sm:px-3 sm:py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-1.5 transition-all cursor-pointer border ${
                 activeTab === 'supabase'
                   ? 'bg-[#0f172a] text-cyan-200 border-cyan-500/50 shadow-xs ring-1 ring-cyan-500/40'
                   : 'bg-white text-cyan-800 border-cyan-200 hover:bg-cyan-50/50 hover:text-cyan-900'
@@ -540,6 +546,25 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                   : 'bg-amber-100 text-amber-900 border border-amber-300'
               }`}>
                 {isCloudConnected ? 'Conectado' : 'Configurar'}
+              </span>
+            </button>
+
+            {/* Opção 6: Multi-Lojas */}
+            <button
+              onClick={() => setActiveTab('stores')}
+              className={`px-2.5 py-2 sm:px-3 sm:py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-1.5 transition-all cursor-pointer border ${
+                activeTab === 'stores'
+                  ? 'bg-[#141113] text-white border-[#141113] shadow-xs ring-1 ring-[#F2BAC7]/40'
+                  : 'bg-white text-[#5A4D54] border-[#F0D5DD] hover:bg-[#FAF6F7] hover:text-[#141113]'
+              }`}
+              title="Gerenciar múltiplas lojas, links dedicados e configurações"
+            >
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Store className="w-3.5 h-3.5 text-[#F5BAC7] shrink-0" />
+                <span className="truncate font-semibold">Multi-Lojas</span>
+              </div>
+              <span className="bg-[#FAF0F3] text-[#B84E67] border border-[#F2BAC7]/40 text-[10px] px-1.5 py-0.5 rounded-full font-bold shrink-0">
+                {allStores.length} {allStores.length === 1 ? 'Loja' : 'Lojas'}
               </span>
             </button>
 
@@ -1188,7 +1213,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
             </div>
 
             {/* Products Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5 sm:gap-4">
               {managedProducts.map((prod) => (
                 <div
                   key={prod.id}
@@ -1690,6 +1715,16 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
           />
         )}
 
+        {/* =============================================================== */}
+        {/* TAB 6: GESTÃO MULTI-LOJAS & CONFIGURAÇÕES                      */}
+        {/* =============================================================== */}
+        {activeTab === 'stores' && (
+          <StoreManager
+            onShowToast={onShowToast}
+            onReturnToStore={onReturnToStore}
+          />
+        )}
+
       </div>
 
       {/* Modal para Alterar Senha / PIN da Josy */}
@@ -1778,31 +1813,33 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
       )}
 
       {/* Modal para Substituir Foto, Descrição e Valores */}
-      <EditProductModal
-        key={editingProduct ? editingProduct.id : 'new-product'}
-        product={editingProduct}
-        isOpen={isEditModalOpen}
-        onClose={() => {
-          setIsEditModalOpen(false);
-          setEditingProduct(null);
-        }}
-        onSaveProduct={(savedProd) => {
-          if (editingProduct && onUpdateProduct) {
-            onUpdateProduct(savedProd);
-          } else if (onAddProduct) {
-            onAddProduct(savedProd);
-          }
-          setIsEditModalOpen(false);
-          setEditingProduct(null);
-        }}
-        onDeleteProduct={(id) => {
-          if (onDeleteProduct) {
-            onDeleteProduct(id);
-          }
-          setIsEditModalOpen(false);
-          setEditingProduct(null);
-        }}
-      />
+      {isEditModalOpen && (
+        <EditProductModal
+          key={editingProduct ? editingProduct.id : 'new-product'}
+          product={editingProduct}
+          isOpen={isEditModalOpen}
+          onClose={() => {
+            setIsEditModalOpen(false);
+            setEditingProduct(null);
+          }}
+          onSaveProduct={(savedProd) => {
+            if (editingProduct && onUpdateProduct) {
+              onUpdateProduct(savedProd);
+            } else if (onAddProduct) {
+              onAddProduct(savedProd);
+            }
+            setIsEditModalOpen(false);
+            setEditingProduct(null);
+          }}
+          onDeleteProduct={(id) => {
+            if (onDeleteProduct) {
+              onDeleteProduct(id);
+            }
+            setIsEditModalOpen(false);
+            setEditingProduct(null);
+          }}
+        />
+      )}
 
             {/* Modal para Alterar Senha do Banco de Dados */}
       {isChangingDbPin && (
@@ -1832,7 +1869,6 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
               onSubmit={(e) => {
                 e.preventDefault();
                 if (newDbPinValue.trim().length < 3) {
-                  alert('A senha do BD deve ter pelo menos 3 caracteres.');
                   return;
                 }
                 const clean = newDbPinValue.trim();
@@ -1850,11 +1886,12 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
             >
               <div>
                 <label className="block text-xs font-semibold text-[#181316] mb-1">
-                  Nova Senha do Banco de Dados
+                  Nova Senha do Banco de Dados (mínimo 3 caracteres)
                 </label>
                 <input
                   type="password"
                   required
+                  minLength={3}
                   placeholder="Ex: nova_senha_bd_2026"
                   value={newDbPinValue}
                   onChange={(e) => setNewDbPinValue(e.target.value)}

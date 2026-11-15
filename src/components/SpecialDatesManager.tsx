@@ -79,7 +79,7 @@ export const SpecialDatesManager: React.FC<SpecialDatesManagerProps> = ({
   const handleApplyPreset = (preset: SpecialDatePromotion) => {
     setFormData({
       ...preset,
-      isActive: true, // Auto ativa ao escolher sugestão
+      isActive: formData.isActive,
     });
     setActivePresetId(preset.id);
     setSaveSuccessMessage(`Sugestão "${preset.name}" carregada no formulário! Clique em "Salvar e Publicar na Loja" para aplicar.`);

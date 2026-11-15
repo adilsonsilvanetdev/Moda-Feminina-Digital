@@ -1,12 +1,17 @@
 import React from 'react';
 import { ShieldCheck, Clock, RefreshCw, ShoppingBag, ArrowRight } from 'lucide-react';
 import { HERO_IMAGE } from '../data/products';
+import { useStore } from '../contexts/StoreContext';
 
 interface HeroProps {
   onExploreCatalog: () => void;
 }
 
 export const Hero: React.FC<HeroProps> = ({ onExploreCatalog }) => {
+  const { currentStore, isDefaultStore } = useStore();
+  const trialHours = currentStore.trialHours || 48;
+  const tagline = currentStore.tagline || 'O Provador Mais Glamouroso é o Seu Próprio Closet';
+
   return (
     <section className="relative overflow-hidden pt-8 pb-16 lg:pt-14 lg:pb-24 border-b border-[#F2DEE4]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -16,7 +21,7 @@ export const Hero: React.FC<HeroProps> = ({ onExploreCatalog }) => {
           <div className="lg:col-span-6 space-y-6">
             <div className="text-xs tracking-widest uppercase font-semibold text-[#B84E67] flex items-center gap-2">
               <span className="inline-block w-2 h-2 rounded-full bg-[#E594A7]" />
-              <span>O Provador Mais Glamouroso é o Seu Próprio Closet</span>
+              <span>{tagline}</span>
             </div>
 
             <h1 className="font-editorial text-4xl sm:text-5xl lg:text-6xl font-medium tracking-tight text-[#181316] leading-[1.12] text-balance">
@@ -24,7 +29,7 @@ export const Hero: React.FC<HeroProps> = ({ onExploreCatalog }) => {
             </h1>
 
             <p className="text-base sm:text-lg text-[#5A4D54] font-normal leading-relaxed max-w-xl">
-              Escolha suas peças e bolsas favoritas para montar sua mala de provador particular. Você tem 48 horas para provar no seu espelho com tranquilidade. Pague apenas pelo que decidir guardar!
+              Escolha suas peças e bolsas favoritas para montar sua mala de provador particular. Você tem {trialHours} horas para provar no seu espelho com tranquilidade. Pague apenas pelo que decidir guardar!
             </p>
 
             {/* Direct Action Buttons */}
@@ -54,7 +59,7 @@ export const Hero: React.FC<HeroProps> = ({ onExploreCatalog }) => {
               <div>
                 <div className="flex items-center gap-1.5 text-[#181316] text-sm font-medium">
                   <Clock className="w-4 h-4 text-[#B84E67] shrink-0" />
-                  <span>48h de prova</span>
+                  <span>{trialHours}h de prova</span>
                 </div>
                 <p className="text-xs text-[#7A6B73] mt-0.5 leading-snug">
                   Sem pressa de provador
@@ -77,7 +82,7 @@ export const Hero: React.FC<HeroProps> = ({ onExploreCatalog }) => {
                   <span>Pague só o que amar</span>
                 </div>
                 <p className="text-xs text-[#7A6B73] mt-0.5 leading-snug">
-                  Acerto após as 48 horas
+                  Acerto após as {trialHours} horas
                 </p>
               </div>
             </div>
@@ -88,7 +93,7 @@ export const Hero: React.FC<HeroProps> = ({ onExploreCatalog }) => {
             <div className="relative rounded-2xl overflow-hidden border border-[#F2DEE4] shadow-lg bg-stone-900 aspect-[4/3] group select-none">
               <img
                 src={HERO_IMAGE}
-                alt="Foto principal da loja Jô Bolsas Glamour de Mulher"
+                alt={`Foto principal da loja ${currentStore.name}`}
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-102"
               />
@@ -100,7 +105,7 @@ export const Hero: React.FC<HeroProps> = ({ onExploreCatalog }) => {
               <div className="absolute bottom-4 left-4 right-4 sm:bottom-5 sm:left-5 sm:right-5 text-white">
                 <div className="text-[11px] sm:text-xs uppercase tracking-wider text-[#F5BAC7] font-semibold flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-[#F5BAC7] animate-pulse" />
-                  <span>Jô Bolsas · Glamour de Mulher</span>
+                  <span>{isDefaultStore ? 'Jô Bolsas · Glamour de Mulher' : currentStore.name}</span>
                 </div>
                 <div className="font-editorial text-base sm:text-xl mt-0.5 text-white font-medium leading-snug drop-shadow-xs">
                   Nosso espaço exclusivo com acervo completo de bolsas e looks.

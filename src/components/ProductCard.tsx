@@ -3,6 +3,7 @@ import { ShoppingBag, Check, Eye, Pencil, Flame, Ruler, Clock } from 'lucide-rea
 import { Product } from '../types';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { buildProductPurchaseWhatsAppLink, STORE_WHATSAPP_DISPLAY, STORE_WHATSAPP_NUMBER } from '../utils/whatsappHelper';
+import { useStore } from '../contexts/StoreContext';
 
 interface ProductCardProps {
   product: Product;
@@ -33,6 +34,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     ? 'CM'
     : product.sizes[0] || 'M';
 
+  const { currentStore } = useStore();
   const [selectedSize, setSelectedSize] = useState<string>(defaultSize);
   const [imageLoaded, setImageLoaded] = useState(false);
   const [imageError, setImageError] = useState(false);
@@ -41,17 +43,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     if (isInMala) {
       onRemoveFromMala(product.id);
     } else {
-      if (isMalaFull) {
-        alert('Sua mala atingiu o limite de peças para esta entrega. Remova uma peça para adicionar outra.');
-        return;
-      }
+      if (isMalaFull) return;
       onAddToMala(product, isBagOrWallet ? 'CM' : selectedSize);
     }
   };
 
   const whatsappPurchaseUrl = buildProductPurchaseWhatsAppLink(
     product,
-    isBagOrWallet ? (product.dimensionsCm ? `CM (${product.dimensionsCm})` : 'CM') : selectedSize
+    isBagOrWallet ? (product.dimensionsCm ? `CM (${product.dimensionsCm})` : 'CM') : selectedSize,
+    currentStore
   );
 
   const installmentValue = (product.price / 3).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
@@ -137,7 +137,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       </div>
 
       {/* Product Info Section */}
-      <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
+      <div className="p-3 sm:p-3.5 flex-1 flex flex-col justify-between space-y-2.5">
         <div>
           {/* Category & Color */}
           <div className="flex items-center justify-between text-xs text-[#9E6170] font-medium">

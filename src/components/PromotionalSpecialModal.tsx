@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   X, 
   Sparkles, 
@@ -147,6 +147,18 @@ export const PromotionalSpecialModal: React.FC<PromotionalSpecialModalProps> = (
 }) => {
   const [copiedCoupon, setCopiedCoupon] = useState(false);
 
+  // Fechar com tecla ESC
+  useEffect(() => {
+    if (!isOpen || isPreview) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isPreview, onClose]);
+
   if (!isOpen) return null;
 
   const theme = THEME_STYLES[campaign.themeColor] || THEME_STYLES.natal;
@@ -207,37 +219,37 @@ export const PromotionalSpecialModal: React.FC<PromotionalSpecialModalProps> = (
       {!isPreview && (
         <div 
           onClick={onClose}
-          className="fixed inset-0 bg-black/75 backdrop-blur-md transition-opacity duration-300 animate-fadeIn"
+          className="fixed inset-0 bg-black/70 backdrop-blur-sm transition-opacity duration-300 animate-fadeIn cursor-pointer"
           aria-hidden="true"
         />
       )}
 
-      {/* Conteúdo da Janela Flutuante */}
+      {/* Conteúdo da Janela Flutuante Reduzida e Proporcional */}
       <div 
-        className={`relative w-full max-w-lg rounded-3xl overflow-hidden border ${theme.borderColor} bg-gradient-to-b ${theme.modalGradient} text-white shadow-2xl z-10 transition-all duration-300 transform scale-100 animate-fadeIn`}
+        className={`relative w-full max-w-[380px] sm:max-w-[410px] max-h-[88vh] overflow-y-auto rounded-2xl sm:rounded-3xl border ${theme.borderColor} bg-gradient-to-b ${theme.modalGradient} text-white shadow-2xl z-10 transition-all duration-300 transform scale-100 animate-fadeIn`}
         style={{
-          boxShadow: `0 20px 50px -10px ${theme.glowColor}, 0 0 25px 2px ${theme.glowColor}`,
+          boxShadow: `0 15px 35px -5px ${theme.glowColor}, 0 0 20px 2px ${theme.glowColor}`,
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Luz decorativa superior */}
+        {/* Luz decorativa superior compacta */}
         <div 
-          className="absolute -top-24 left-1/2 -translate-x-1/2 w-72 h-44 rounded-full blur-3xl pointer-events-none opacity-40"
+          className="absolute -top-16 left-1/2 -translate-x-1/2 w-48 h-32 rounded-full blur-2xl pointer-events-none opacity-40"
           style={{ backgroundColor: theme.accentColor }}
         />
 
-        {/* Efeitos de partículas e elementos em movimento ao redor */}
+        {/* Efeitos de partículas discretas */}
         <div className="absolute inset-0 pointer-events-none overflow-hidden select-none">
-          <span className="absolute top-4 left-6 text-xl opacity-60 animate-jb-float">
+          <span className="absolute top-3 left-4 text-base opacity-60 animate-jb-float">
             {theme.floatingParticles[0] || '✨'}
           </span>
-          <span className="absolute top-12 right-14 text-sm opacity-50 animate-jb-sparkle" style={{ animationDelay: '0.8s' }}>
+          <span className="absolute top-8 right-12 text-xs opacity-50 animate-jb-sparkle" style={{ animationDelay: '0.8s' }}>
             {theme.floatingParticles[1] || '⭐'}
           </span>
-          <span className="absolute bottom-20 left-4 text-base opacity-40 animate-jb-sparkle" style={{ animationDelay: '1.4s' }}>
+          <span className="absolute bottom-16 left-3 text-sm opacity-40 animate-jb-sparkle" style={{ animationDelay: '1.4s' }}>
             {theme.floatingParticles[2] || '✦'}
           </span>
-          <span className="absolute bottom-8 right-6 text-xl opacity-60 animate-jb-float" style={{ animationDelay: '1.8s' }}>
+          <span className="absolute bottom-6 right-4 text-base opacity-60 animate-jb-float" style={{ animationDelay: '1.8s' }}>
             {theme.floatingParticles[3] || '✨'}
           </span>
         </div>
@@ -246,62 +258,62 @@ export const PromotionalSpecialModal: React.FC<PromotionalSpecialModalProps> = (
         {!isPreview && (
           <button
             onClick={onClose}
-            className="absolute top-4 right-4 z-20 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 active:bg-white/30 text-white/80 hover:text-white flex items-center justify-center transition-colors cursor-pointer border border-white/15"
-            title="Fechar janela promocional"
+            className="absolute top-3 right-3 z-20 w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 text-white/80 hover:text-white flex items-center justify-center transition-colors cursor-pointer border border-white/20 shadow-sm"
+            title="Fechar janela promocional (Esc)"
             aria-label="Fechar"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         )}
 
-        {/* Corpo Interno da Janela */}
-        <div className="p-6 sm:p-8 relative z-10 text-center">
+        {/* Corpo Interno da Janela Compacta */}
+        <div className="p-4 sm:p-5 relative z-10 text-center">
           
-          {/* Badge & Ícone Temático em Movimento */}
-          <div className="flex flex-col items-center justify-center gap-2 mb-4">
+          {/* Badge & Ícone Temático em Tamanho Reduzido */}
+          <div className="flex flex-col items-center justify-center gap-1.5 mb-2.5">
             <div 
-              className={`w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center text-3xl sm:text-4xl shadow-lg border border-white/20 bg-white/10 backdrop-blur-sm ${getAnimationClass()}`}
+              className={`w-12 h-12 sm:w-14 sm:h-14 rounded-xl flex items-center justify-center text-2xl sm:text-3xl shadow-md border border-white/20 bg-white/10 backdrop-blur-sm ${getAnimationClass()}`}
               style={{
-                boxShadow: `0 8px 24px ${theme.glowColor}`,
+                boxShadow: `0 4px 16px ${theme.glowColor}`,
               }}
             >
               <span>{campaign.icon || '✨'}</span>
             </div>
 
-            <div className={`mt-1 inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[11px] sm:text-xs font-bold tracking-wider uppercase ${theme.badgeStyle}`}>
-              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <div className={`mt-0.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold tracking-wider uppercase ${theme.badgeStyle}`}>
+              <Sparkles className="w-3 h-3 shrink-0" />
               <span>{campaign.badge || 'PROMOÇÃO ESPECIAL'}</span>
             </div>
           </div>
 
-          {/* Título de Impacto (Editorial / Serif Luxuoso) */}
-          <h2 className="font-editorial text-2xl sm:text-3xl font-medium text-white tracking-tight leading-snug mb-3">
+          {/* Título de Impacto Compacto */}
+          <h2 className="font-editorial text-lg sm:text-xl font-medium text-white tracking-tight leading-snug mb-1.5 px-4">
             {campaign.title}
           </h2>
 
           {/* Subtítulo / Descrição Afetuosa */}
-          <p className="text-white/85 text-xs sm:text-sm leading-relaxed max-w-md mx-auto mb-5 font-light">
+          <p className="text-white/85 text-[11px] sm:text-xs leading-relaxed max-w-xs mx-auto mb-3 font-light">
             {campaign.subtitle}
           </p>
 
           {/* Card de Benefício ou Oferta Destacada */}
           {campaign.benefitText && (
-            <div className={`p-3.5 rounded-2xl mb-4 flex items-center justify-center gap-2.5 text-xs sm:text-sm font-medium ${theme.cardBoxStyle}`}>
-              <Gift className="w-4 h-4 shrink-0" style={{ color: theme.accentColor }} />
+            <div className={`py-2 px-3 rounded-xl mb-2.5 flex items-center justify-center gap-2 text-xs font-medium ${theme.cardBoxStyle}`}>
+              <Gift className="w-3.5 h-3.5 shrink-0" style={{ color: theme.accentColor }} />
               <span className="text-white/95">{campaign.benefitText}</span>
             </div>
           )}
 
           {/* Card com Cupom de Desconto com 1 Clique para Copiar */}
           {campaign.couponCode && (
-            <div className={`p-3 rounded-2xl mb-5 flex items-center justify-between gap-3 ${theme.cardBoxStyle}`}>
-              <div className="flex items-center gap-2 text-left pl-1">
-                <Tag className="w-4 h-4 text-white/70 shrink-0" />
+            <div className={`p-2 sm:p-2.5 rounded-xl mb-2.5 flex items-center justify-between gap-2 ${theme.cardBoxStyle}`}>
+              <div className="flex items-center gap-1.5 text-left pl-1">
+                <Tag className="w-3.5 h-3.5 text-white/70 shrink-0" />
                 <div>
-                  <span className="text-[10px] uppercase tracking-wider text-white/60 block font-medium">
+                  <span className="text-[9px] uppercase tracking-wider text-white/60 block font-medium">
                     Cupom Promocional
                   </span>
-                  <span className="font-mono font-bold text-sm tracking-wider text-white">
+                  <span className="font-mono font-bold text-xs sm:text-sm tracking-wider text-white">
                     {campaign.couponCode}
                   </span>
                 </div>
@@ -310,7 +322,7 @@ export const PromotionalSpecialModal: React.FC<PromotionalSpecialModalProps> = (
               <button
                 type="button"
                 onClick={handleCopyCoupon}
-                className="px-3.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 active:bg-white/35 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer border border-white/20 shrink-0"
+                className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 active:bg-white/35 text-white text-[11px] font-semibold flex items-center gap-1 transition-all cursor-pointer border border-white/20 shrink-0"
               >
                 {copiedCoupon ? (
                   <>
@@ -329,40 +341,40 @@ export const PromotionalSpecialModal: React.FC<PromotionalSpecialModalProps> = (
 
           {/* Data Limite ou Prazo */}
           {campaign.targetDateText && (
-            <div className="flex items-center justify-center gap-1.5 text-[11px] text-white/70 mb-5">
-              <Clock className="w-3.5 h-3.5" />
+            <div className="flex items-center justify-center gap-1 text-[10px] text-white/70 mb-2.5">
+              <Clock className="w-3 h-3" />
               <span>{campaign.targetDateText}</span>
             </div>
           )}
 
           {/* Botões de Ação */}
-          <div className="space-y-2.5 pt-1">
+          <div className="space-y-2 pt-0.5">
             <button
               type="button"
               onClick={handlePrimaryClick}
-              className={`w-full py-3.5 px-6 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${theme.primaryBtnStyle}`}
+              className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-sm ${theme.primaryBtnStyle}`}
             >
               <span>{campaign.ctaText || 'Ver Peças em Destaque'}</span>
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
 
             <button
               type="button"
               onClick={handleWhatsAppClick}
-              className="w-full py-3 px-6 rounded-xl font-medium text-xs sm:text-sm bg-[#25D366]/20 hover:bg-[#25D366]/30 active:bg-[#25D366]/40 text-emerald-100 border border-[#25D366]/50 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full py-2 px-4 rounded-xl font-medium text-xs bg-[#25D366]/20 hover:bg-[#25D366]/30 active:bg-[#25D366]/40 text-emerald-100 border border-[#25D366]/50 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
-              <WhatsAppIcon className="w-4 h-4 text-[#25D366]" />
-              <span>{campaign.secondaryCtaText || 'Falar com a Josy no WhatsApp'}</span>
+              <WhatsAppIcon className="w-3.5 h-3.5 text-[#25D366]" />
+              <span>{campaign.secondaryCtaText || 'Falar no WhatsApp'}</span>
             </button>
           </div>
 
           {/* Rodapé discreto */}
           {!isPreview && (
-            <div className="mt-4 pt-2">
+            <div className="mt-2.5 pt-1">
               <button
                 type="button"
                 onClick={onClose}
-                className="text-[11px] text-white/50 hover:text-white/80 transition-colors cursor-pointer underline underline-offset-2"
+                className="text-[10px] text-white/50 hover:text-white/80 transition-colors cursor-pointer underline underline-offset-2"
               >
                 Continuar navegando na loja
               </button>

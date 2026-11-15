@@ -1,7 +1,8 @@
 import React from 'react';
 import { MessageCircle, MapPin, Clock, CreditCard } from 'lucide-react';
 import { JoBolsasLogo } from './JoBolsasLogo';
-import { STORE_WHATSAPP_NUMBER, STORE_WHATSAPP_DISPLAY } from '../utils/whatsappHelper';
+import { STORE_WHATSAPP_NUMBER, STORE_WHATSAPP_DISPLAY, cleanPhoneNumber } from '../utils/whatsappHelper';
+import { useStore } from '../contexts/StoreContext';
 
 interface FooterProps {
   onOpenSellerArea?: () => void;
@@ -30,6 +31,15 @@ const PixIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }
 );
 
 export const Footer: React.FC<FooterProps> = ({ onNavigateToStore, onScrollToPromotions }) => {
+  const { currentStore, isDefaultStore } = useStore();
+  const phone = cleanPhoneNumber(currentStore.whatsappNumber || STORE_WHATSAPP_NUMBER);
+  const displayPhone = currentStore.whatsappDisplay || STORE_WHATSAPP_DISPLAY;
+  const storeName = currentStore.name || 'Jô Bolsas Glamour';
+  const consultantName = currentStore.consultantName || 'Josy';
+  const addressLine = currentStore.address || 'Rua: Dr José Ranieri N 5-28';
+  const cityLine = currentStore.city || 'Bauru - SP';
+  const hoursLine = currentStore.operatingHours || 'Segunda a Sábado, das 09h às 19h';
+
   return (
     <footer className="bg-[#141113] text-[#F0D5DD] text-xs py-12 lg:py-14 border-t border-[#2A2025]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -39,44 +49,57 @@ export const Footer: React.FC<FooterProps> = ({ onNavigateToStore, onScrollToPro
           <div className="space-y-4 min-w-0">
             {/* Logo com tamanho reduzido para não sobrepor outras colunas */}
             <div className="overflow-hidden">
-              <JoBolsasLogo variant="full" size="sm" theme="dark" />
+              {isDefaultStore ? (
+                <JoBolsasLogo variant="full" size="sm" theme="dark" />
+              ) : (
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center text-white font-editorial font-bold text-base border border-white/20">
+                    {storeName.charAt(0)}
+                  </div>
+                  <div className="font-editorial text-lg text-white font-bold tracking-tight">
+                    {storeName}
+                  </div>
+                </div>
+              )}
             </div>
 
             <p className="text-[#BFA8B1] text-xs leading-relaxed max-w-xs">
-              Bolsas sofisticadas, moda feminina, acessórios elegantes e provador no conforto do seu closet.
+              {currentStore.tagline || 'Bolsas sofisticadas, moda feminina, acessórios elegantes e provador no conforto do seu closet.'}
             </p>
 
-            {/* Redes Sociais com ícones e links solicitados */}
+            {/* Redes Sociais */}
             <div className="space-y-2 pt-1">
               <span className="text-[11px] font-semibold text-white uppercase tracking-wider block">
                 Siga Nossas Redes
               </span>
               <div className="flex flex-col gap-2">
                 <a
-                  href="https://www.instagram.com/jo_bolsas__glamour"
+                  href={currentStore.instagram ? `https://www.instagram.com/${currentStore.instagram.replace('@', '')}` : 'https://www.instagram.com/jo_bolsas__glamour'}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-2 text-[#E2CCD4] hover:text-[#F5BAC7] transition-colors group"
-                  title="Instagram: @jo_bolsas__glamour"
+                  title={`Instagram: ${currentStore.instagram || '@jo_bolsas__glamour'}`}
                 >
                   <span className="w-7 h-7 rounded-lg bg-[#251E22] border border-[#3A2D35] flex items-center justify-center text-[#F5BAC7] group-hover:border-[#F5BAC7]/50 group-hover:scale-105 transition-all">
                     <InstagramIcon className="w-3.5 h-3.5" />
                   </span>
-                  <span className="text-xs font-medium">@jo_bolsas__glamour</span>
+                  <span className="text-xs font-medium">{currentStore.instagram || '@jo_bolsas__glamour'}</span>
                 </a>
 
-                <a
-                  href="https://www.tiktok.com/@jobolsasglamurdemulher"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 text-[#E2CCD4] hover:text-[#F5BAC7] transition-colors group"
-                  title="TikTok: jobolsasglamurdemulher"
-                >
-                  <span className="w-7 h-7 rounded-lg bg-[#251E22] border border-[#3A2D35] flex items-center justify-center text-[#F5BAC7] group-hover:border-[#F5BAC7]/50 group-hover:scale-105 transition-all">
-                    <TikTokIcon className="w-3.5 h-3.5" />
-                  </span>
-                  <span className="text-xs font-medium">@jobolsasglamurdemulher</span>
-                </a>
+                {isDefaultStore && (
+                  <a
+                    href="https://www.tiktok.com/@jobolsasglamurdemulher"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 text-[#E2CCD4] hover:text-[#F5BAC7] transition-colors group"
+                    title="TikTok: jobolsasglamurdemulher"
+                  >
+                    <span className="w-7 h-7 rounded-lg bg-[#251E22] border border-[#3A2D35] flex items-center justify-center text-[#F5BAC7] group-hover:border-[#F5BAC7]/50 group-hover:scale-105 transition-all">
+                      <TikTokIcon className="w-3.5 h-3.5" />
+                    </span>
+                    <span className="text-xs font-medium">@jobolsasglamurdemulher</span>
+                  </a>
+                )}
               </div>
             </div>
           </div>
@@ -89,7 +112,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigateToStore, onScrollToPro
             <ul className="space-y-2 text-[#BFA8B1]">
               <li>
                 <a href="#provador-info" className="hover:text-[#F5BAC7] transition-colors">
-                  Mala/Sacola Digital (Provador 48h)
+                  Mala/Sacola Digital (Provador {currentStore.trialHours || 48}h)
                 </a>
               </li>
               <li>
@@ -117,19 +140,19 @@ export const Footer: React.FC<FooterProps> = ({ onNavigateToStore, onScrollToPro
             </ul>
           </div>
 
-          {/* Coluna 3: Localização em Bauru & Horários */}
+          {/* Coluna 3: Localização & Horários */}
           <div className="space-y-3 min-w-0">
             <h4 className="text-white font-semibold tracking-wider uppercase text-[11px] mb-3">
-              Loja Física em Bauru
+              Loja Física · {cityLine}
             </h4>
             <div className="space-y-2.5 text-[#BFA8B1]">
               <div className="flex items-start gap-2.5">
                 <MapPin className="w-4 h-4 text-[#F5BAC7] shrink-0 mt-0.5" />
                 <div className="leading-snug">
-                  <span className="text-white font-medium block text-xs">Jô Bolsas Glamour</span>
-                  <span className="text-[#E2CCD4] block mt-0.5">Rua: Dr José Ranieri N 5-28, Bauru - SP</span>
+                  <span className="text-white font-medium block text-xs">{storeName}</span>
+                  <span className="text-[#E2CCD4] block mt-0.5">{addressLine}, {cityLine}</span>
                   <span className="text-[11px] text-[#A6939B] block mt-0.5">
-                    Retirada presencial ou envio para Bauru e região
+                    Retirada presencial ou entrega em domicílio
                   </span>
                 </div>
               </div>
@@ -138,7 +161,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigateToStore, onScrollToPro
                 <Clock className="w-4 h-4 text-[#F5BAC7] shrink-0 mt-0.5" />
                 <div className="leading-snug">
                   <span className="text-white font-medium block text-xs">Horário de Atendimento</span>
-                  <span className="text-[#E2CCD4] block mt-0.5">Segunda a Sábado, das 09h às 19h</span>
+                  <span className="text-[#E2CCD4] block mt-0.5">{hoursLine}</span>
                 </div>
               </div>
             </div>
@@ -147,23 +170,23 @@ export const Footer: React.FC<FooterProps> = ({ onNavigateToStore, onScrollToPro
           {/* Coluna 4: Atendimento WhatsApp & Formas de Pagamento */}
           <div className="space-y-3.5 min-w-0">
             <h4 className="text-white font-semibold tracking-wider uppercase text-[11px]">
-              Atendimento com Josy
+              Atendimento com {consultantName}
             </h4>
             <p className="text-[#BFA8B1] leading-relaxed">
               Dúvidas sobre peças, compras no WhatsApp ou agendamento de mala? Fale direto conosco.
             </p>
             
             <a
-              href={`https://wa.me/${STORE_WHATSAPP_NUMBER}?text=${encodeURIComponent('Olá Josy da Jô Bolsas Glamour! Gostaria de informações sobre produtos e compras.')}`}
+              href={`https://wa.me/${phone}?text=${encodeURIComponent(`Olá ${consultantName} da ${storeName}! Gostaria de informações sobre produtos e compras.`)}`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-[#251E22] hover:bg-[#32282E] text-[#F9D6DF] hover:text-white rounded-xl border border-[#F2BAC7]/30 transition-colors w-full justify-center text-xs font-semibold"
             >
               <MessageCircle className="w-4 h-4 text-[#25D366]" />
-              <span>{STORE_WHATSAPP_DISPLAY}</span>
+              <span>{displayPhone}</span>
             </a>
 
-            {/* Formas de Pagamento: Cartões Débito, Crédito e PIX */}
+            {/* Formas de Pagamento */}
             <div className="pt-2 border-t border-[#2A2025]">
               <span className="text-white font-semibold tracking-wider uppercase text-[10px] block mb-2">
                 Formas de Pagamento
@@ -190,7 +213,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigateToStore, onScrollToPro
         {/* Rodapé inferior com endereço e direitos */}
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-[#8A7981] text-[11px] gap-4">
           <p>
-            © {new Date().getFullYear()} Jô Bolsas Glamour · Rua: Dr José Ranieri N 5-28, Bauru - SP. Todos os direitos reservados.
+            © {new Date().getFullYear()} {storeName} · {addressLine}, {cityLine}. Todos os direitos reservados.
           </p>
           <div className="flex items-center gap-6">
             <span>Privacidade & Termos</span>

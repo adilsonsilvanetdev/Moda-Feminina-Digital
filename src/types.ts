@@ -1,5 +1,29 @@
+export interface StoreConfig {
+  id: string; // ex: 'jo-bolsas'
+  slug: string; // ex: 'jo-bolsas' (usado na URL ?loja=slug)
+  name: string; // ex: 'Jô Bolsas Glamour'
+  tagline?: string; // ex: 'O Provador Mais Glamouroso é o Seu Próprio Closet'
+  consultantName: string; // ex: 'Josy'
+  whatsappNumber: string; // ex: '5514997224065'
+  whatsappDisplay: string; // ex: '(14) 99722-4065'
+  instagram?: string; // ex: '@jo_bolsas__glamour'
+  tiktok?: string; // ex: '@jobolsasglamurdemulher'
+  pin: string; // ex: 'josy2026'
+  primaryColor?: string; // ex: '#B84E67'
+  accentColor?: string; // ex: '#FAF6F7'
+  address?: string; // ex: 'Rua: Dr José Ranieri N 5-28'
+  city?: string; // ex: 'Bauru - SP'
+  operatingHours?: string; // ex: 'Segunda a Sábado, das 09h às 19h'
+  trialHours?: number; // ex: 48
+  maxMalaItems?: number; // ex: 15
+  customDomain?: string; // ex: 'minhaloja.com.br' ou 'www.boutiquechic.com.br'
+  subdomain?: string; // ex: 'boutiquechic' para boutiquechic.seusite.com
+  isDefault?: boolean;
+}
+
 export interface Product {
   id: string;
+  storeId?: string; // Identificador da loja proprietária do produto (opcional para retrocompatibilidade)
   name: string;
   category: 'Bolsas' | 'Carteiras' | 'Vestidos' | 'Blazers & Alfaiataria' | 'Camisas & Blusas' | 'Calças & Shorts' | 'Conjuntos & Tricot' | 'Casacos' | string;
   price: number;
@@ -43,6 +67,7 @@ export interface StylistQuizAnswers {
 
 export interface MalaOrder {
   id: string;
+  storeId?: string; // Loja onde a mala foi solicitada
   customerName: string;
   customerPhone: string;
   deliveryType?: 'pickup' | 'delivery';

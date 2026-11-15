@@ -34,8 +34,6 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
   onSaveProduct,
   onDeleteProduct,
 }) => {
-  if (!isOpen) return null;
-
   const isNew = !product || !product.id;
 
   const isCategoryBagOrWallet = (cat: string) =>
@@ -130,6 +128,8 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
       setInStock(true);
     }
   }, [product, isOpen]);
+
+  if (!isOpen) return null;
 
   // Check if original demo product exists for resetting
   const originalDemo = SAMPLE_PRODUCTS.find((p) => p.id === product?.id);

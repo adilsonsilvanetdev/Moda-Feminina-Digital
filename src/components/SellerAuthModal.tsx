@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Lock, Eye, EyeOff, ShieldCheck, X, KeyRound, AlertCircle } from 'lucide-react';
+import { useStore } from '../contexts/StoreContext';
 
 interface SellerAuthModalProps {
   isOpen: boolean;
@@ -14,15 +15,18 @@ export const SellerAuthModal: React.FC<SellerAuthModalProps> = ({
   onAuthenticated,
   currentPin,
 }) => {
+  const { currentStore } = useStore();
   const [pinInput, setPinInput] = useState('');
   const [showPin, setShowPin] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
+  const validPin = (currentStore.pin || currentPin || 'josy2026').trim();
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (pinInput.trim() === currentPin.trim()) {
+    if (pinInput.trim() === validPin) {
       setErrorMessage(null);
       setPinInput('');
       onAuthenticated();
@@ -45,7 +49,7 @@ export const SellerAuthModal: React.FC<SellerAuthModalProps> = ({
                 Acesso Restrito
               </span>
               <h3 className="font-editorial text-lg font-medium text-[#181316]">
-                Área da Vendedora Josy
+                Área da Vendedora {currentStore.consultantName || 'Josy'}
               </h3>
             </div>
           </div>

@@ -3,6 +3,7 @@ import { X, ShoppingBag, Check, Ruler, Pencil, Flame, Info, Clock } from 'lucide
 import { Product } from '../types';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { buildProductPurchaseWhatsAppLink, STORE_WHATSAPP_DISPLAY, STORE_WHATSAPP_NUMBER } from '../utils/whatsappHelper';
+import { useStore } from '../contexts/StoreContext';
 
 interface ProductQuickViewModalProps {
   product: Product | null;
@@ -23,6 +24,34 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
   isMalaFull,
   onEditProduct,
 }) => {
+  const { currentStore } = useStore();
+  const [selectedSize, setSelectedSize] = useState<string>('M');
+  const [showSizeTable, setShowSizeTable] = useState(false);
+
+  // Fechar com tecla ESC
+  useEffect(() => {
+    if (!product) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [product, onClose]);
+
+  // Sincroniza o tamanho selecionado ao alterar o produto
+  useEffect(() => {
+    if (product) {
+      const isBagOrWallet =
+        product.category.toLowerCase().includes('bolsa') ||
+        product.category.toLowerCase().includes('carteira') ||
+        (product.sizes && product.sizes.includes('CM')) ||
+        Boolean(product.dimensionsCm);
+      setSelectedSize(isBagOrWallet ? 'CM' : product.sizes[0] || 'M');
+    }
+  }, [product]);
+
   if (!product) return null;
 
   const isBagOrWallet =
@@ -31,24 +60,10 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
     (product.sizes && product.sizes.includes('CM')) ||
     Boolean(product.dimensionsCm);
 
-  const defaultSize = isBagOrWallet ? 'CM' : product.sizes[0] || 'M';
-  const [selectedSize, setSelectedSize] = useState<string>(defaultSize);
-  const [showSizeTable, setShowSizeTable] = useState(false);
-
-  // Fechar com tecla ESC
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
-
   const whatsappPurchaseUrl = buildProductPurchaseWhatsAppLink(
     product,
-    isBagOrWallet ? (product.dimensionsCm ? `CM (${product.dimensionsCm})` : 'CM') : selectedSize
+    isBagOrWallet ? (product.dimensionsCm ? `CM (${product.dimensionsCm})` : 'CM') : selectedSize,
+    currentStore
   );
 
   const installmentValue = (product.price / 3).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
@@ -357,10 +372,7 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
             ) : (
               <button
                 onClick={() => {
-                  if (isMalaFull) {
-                    alert('Sua mala atingiu o limite de peças para esta entrega.');
-                    return;
-                  }
+                  if (isMalaFull) return;
                   onAddToMala(product, isBagOrWallet ? 'CM' : selectedSize);
                   onClose();
                 }}
