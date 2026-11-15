@@ -2,6 +2,7 @@ import { StoreConfig } from '../types';
 
 export const DEFAULT_STORE_ID = 'jo-bolsas';
 export const DEFAULT_STORE_SLUG = 'jo-bolsas';
+export const DEFAULT_STORE_PIN = 'loja2026';
 
 export const DEFAULT_STORE: StoreConfig = {
   id: DEFAULT_STORE_ID,
@@ -13,7 +14,8 @@ export const DEFAULT_STORE: StoreConfig = {
   whatsappDisplay: '(14) 99722-4065',
   instagram: '@jo_bolsas__glamour',
   tiktok: '@jobolsasglamurdemulher',
-  pin: 'josy2026',
+  pin: DEFAULT_STORE_PIN,
+  mustChangePin: true,
   primaryColor: '#B84E67',
   accentColor: '#FAF6F7',
   address: 'Rua: Dr José Ranieri N 5-28',
@@ -34,7 +36,8 @@ export const DEMO_SECONDARY_STORE: StoreConfig = {
   whatsappNumber: '5511988887777',
   whatsappDisplay: '(11) 98888-7777',
   instagram: '@boutiquechic_oficial',
-  pin: 'clara2026',
+  pin: DEFAULT_STORE_PIN,
+  mustChangePin: true,
   primaryColor: '#8C3D5A',
   accentColor: '#FAF6F7',
   address: 'Av. Paulista, 1500',
@@ -62,10 +65,16 @@ export function getStoredStores(): StoreConfig[] {
       if (Array.isArray(parsed) && parsed.length > 0) {
         const sanitized = parsed
           .filter(Boolean)
-          .map((s) => ({
-            ...DEFAULT_STORE,
-            ...s,
-          }));
+          .map((s) => {
+            const merged = {
+              ...DEFAULT_STORE,
+              ...s,
+            };
+            if (typeof s.mustChangePin !== 'boolean') {
+              merged.mustChangePin = merged.pin === DEFAULT_STORE_PIN;
+            }
+            return merged;
+          });
 
         // Garantir que a loja default 'jo-bolsas' sempre exista
         const hasDefault = sanitized.some(

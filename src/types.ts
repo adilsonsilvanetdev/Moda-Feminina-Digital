@@ -8,7 +8,8 @@ export interface StoreConfig {
   whatsappDisplay: string; // ex: '(14) 99722-4065'
   instagram?: string; // ex: '@jo_bolsas__glamour'
   tiktok?: string; // ex: '@jobolsasglamurdemulher'
-  pin: string; // ex: 'josy2026'
+  pin: string; // ex: 'loja2026'
+  mustChangePin?: boolean; // true no primeiro acesso ou após reset pelo ADM
   primaryColor?: string; // ex: '#B84E67'
   accentColor?: string; // ex: '#FAF6F7'
   address?: string; // ex: 'Rua: Dr José Ranieri N 5-28'

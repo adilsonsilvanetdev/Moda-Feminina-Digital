@@ -15,11 +15,12 @@ import {
   KeyRound, 
   Globe, 
   Sliders, 
-  AlertCircle 
+  AlertCircle,
+  RotateCcw 
 } from 'lucide-react';
 import { useStore } from '../contexts/StoreContext';
 import { StoreConfig } from '../types';
-import { DEFAULT_STORE_ID } from '../data/defaultStores';
+import { DEFAULT_STORE_ID, DEFAULT_STORE_PIN } from '../data/defaultStores';
 
 interface StoreManagerProps {
   onShowToast?: (message: string) => void;
@@ -37,6 +38,7 @@ export const StoreManager: React.FC<StoreManagerProps> = ({
     switchStore, 
     saveStoreConfig, 
     createStore, 
+    resetStorePin,
     deleteStore, 
     getStoreShareUrl 
   } = useStore();
@@ -45,6 +47,7 @@ export const StoreManager: React.FC<StoreManagerProps> = ({
   const [isEditing, setIsEditing] = useState(false);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmResetPinId, setConfirmResetPinId] = useState<string | null>(null);
 
   // Form state for editing current store
   const [editForm, setEditForm] = useState<StoreConfig>({ ...currentStore });
@@ -54,7 +57,7 @@ export const StoreManager: React.FC<StoreManagerProps> = ({
     setEditForm({ ...currentStore });
   }, [currentStore]);
 
-  // Form state for creating a new store
+  // Form state for creating a new store (sempre com senha padrão única)
   const [newStoreForm, setNewStoreForm] = useState<Omit<StoreConfig, 'id' | 'isDefault'>>({
     slug: '',
     name: '',
@@ -64,7 +67,8 @@ export const StoreManager: React.FC<StoreManagerProps> = ({
     whatsappDisplay: '',
     instagram: '',
     tiktok: '',
-    pin: '1234',
+    pin: DEFAULT_STORE_PIN,
+    mustChangePin: true,
     address: '',
     city: '',
     operatingHours: 'Segunda a Sábado, das 09h às 19h',
@@ -90,7 +94,12 @@ export const StoreManager: React.FC<StoreManagerProps> = ({
       if (onShowToast) onShowToast('Atenção: Nome da loja e identificador (slug) são obrigatórios.');
       return;
     }
-    saveStoreConfig(editForm);
+    const cleanPin = (editForm.pin || '').trim() || DEFAULT_STORE_PIN;
+    saveStoreConfig({
+      ...editForm,
+      pin: cleanPin,
+      mustChangePin: cleanPin === DEFAULT_STORE_PIN,
+    });
     setIsEditing(false);
     if (onShowToast) onShowToast('Configurações da loja salvas com sucesso!');
   };
@@ -102,10 +111,33 @@ export const StoreManager: React.FC<StoreManagerProps> = ({
       return;
     }
 
-    const created = createStore(newStoreForm);
+    const created = createStore({
+      ...newStoreForm,
+      pin: DEFAULT_STORE_PIN,
+      mustChangePin: true,
+    });
     setIsCreatingNew(false);
+    setNewStoreForm({
+      slug: '',
+      name: '',
+      tagline: 'O Provador Mais Glamouroso é o Seu Próprio Closet',
+      consultantName: '',
+      whatsappNumber: '',
+      whatsappDisplay: '',
+      instagram: '',
+      tiktok: '',
+      pin: DEFAULT_STORE_PIN,
+      mustChangePin: true,
+      address: '',
+      city: '',
+      operatingHours: 'Segunda a Sábado, das 09h às 19h',
+      trialHours: 48,
+      maxMalaItems: 15,
+      customDomain: '',
+      subdomain: '',
+    });
     switchStore(created.slug);
-    if (onShowToast) onShowToast(`Loja "${created.name}" cadastrada com sucesso!`);
+    if (onShowToast) onShowToast(`Loja "${created.name}" cadastrada com senha padrão (${DEFAULT_STORE_PIN})!`);
   };
 
   return (
@@ -544,6 +576,19 @@ export const StoreManager: React.FC<StoreManagerProps> = ({
                           Link padrão: ?loja={st.slug}
                         </p>
                       )}
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        {st.mustChangePin || st.pin === DEFAULT_STORE_PIN ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full">
+                            <KeyRound className="w-3 h-3 text-amber-600" />
+                            <span>1º Acesso pendente · Padrão: <code className="font-mono font-bold">{DEFAULT_STORE_PIN}</code></span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full">
+                            <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                            <span>Senha pessoal definida pelo dono</span>
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -583,7 +628,7 @@ export const StoreManager: React.FC<StoreManagerProps> = ({
                 </div>
 
                 <div className="mt-3 pt-3 border-t border-[#F2DEE4]/70 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <button
                       type="button"
                       onClick={() => handleCopyShareLink(st.slug)}
@@ -605,6 +650,41 @@ export const StoreManager: React.FC<StoreManagerProps> = ({
                       >
                         <ExternalLink className="w-3 h-3 text-[#B84E67]" />
                         <span>Ver como Cliente</span>
+                      </button>
+                    )}
+
+                    {confirmResetPinId === st.id ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            resetStorePin(st.id);
+                            setConfirmResetPinId(null);
+                            if (onShowToast) {
+                              onShowToast(`Senha de "${st.name}" resetada para "${DEFAULT_STORE_PIN}". O dono deverá criar nova senha ao entrar.`);
+                            }
+                          }}
+                          className="px-2 py-0.5 bg-amber-600 text-white text-[10px] font-bold rounded hover:bg-amber-700 cursor-pointer"
+                        >
+                          Confirmar Reset ({DEFAULT_STORE_PIN})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmResetPinId(null)}
+                          className="px-2 py-0.5 bg-stone-100 text-stone-600 text-[10px] font-semibold rounded hover:bg-stone-200 cursor-pointer"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmResetPinId(st.id)}
+                        className="text-[11px] text-amber-800 hover:text-amber-950 hover:underline font-semibold flex items-center gap-1 cursor-pointer"
+                        title={`Resetar a senha desta loja para o padrão (${DEFAULT_STORE_PIN})`}
+                      >
+                        <RotateCcw className="w-3 h-3 text-amber-600" />
+                        <span>Resetar Senha</span>
                       </button>
                     )}
                   </div>
@@ -723,15 +803,17 @@ export const StoreManager: React.FC<StoreManagerProps> = ({
               </div>
 
               <div>
-                <label className="block text-[#5A4D54] font-medium mb-1">Senha / PIN de Acesso da Vendedora *</label>
+                <label className="block text-[#5A4D54] font-medium mb-1">Senha Padrão Inicial (Primeiro Acesso) *</label>
                 <input
                   type="text"
                   required
+                  readOnly
                   value={newStoreForm.pin}
-                  onChange={(e) => setNewStoreForm({ ...newStoreForm, pin: e.target.value })}
-                  className="w-full p-2.5 border border-[#F0D5DD] rounded-xl focus:border-[#B84E67] focus:outline-none font-mono"
-                  placeholder="Ex: fernanda2026"
+                  className="w-full p-2.5 border border-[#F0D5DD] rounded-xl bg-stone-50 text-stone-700 font-mono"
                 />
+                <span className="text-[10px] text-[#7A6B73] mt-0.5 block">
+                  Padrão igual para todas as lojas. O dono criará sua nova senha ao entrar pela 1ª vez.
+                </span>
               </div>
 
               <div>

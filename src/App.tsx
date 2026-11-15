@@ -16,6 +16,7 @@ import { WhatsAppIcon } from './components/WhatsAppIcon';
 
 import { Product, MalaItem, MalaOrder, SpecialDatePromotion, PanelAuthRole } from './types';
 import { SAMPLE_PRODUCTS, MAX_MALA_ITEMS } from './data/products';
+import { DEFAULT_STORE_PIN } from './data/defaultStores';
 import { 
   getStoredProducts, 
   saveStoredProducts,
@@ -268,7 +269,7 @@ function AppContent() {
 
   const handleUpdatePin = (newPin: string) => {
     if (currentStore) {
-      saveStoreConfig({ ...currentStore, pin: newPin });
+      saveStoreConfig({ ...currentStore, pin: newPin, mustChangePin: false });
     }
   };
 
@@ -845,7 +846,7 @@ function AppContent() {
           }}
           onCreateOrderByStylist={(newOrder) => setOrders((prev) => [newOrder, ...prev])}
           onLogout={handleLogoutSeller}
-          currentPin={currentStore.pin || 'josy2026'}
+          currentPin={currentStore.pin || DEFAULT_STORE_PIN}
           onUpdatePin={handleUpdatePin}
           products={products}
           onUpdateProduct={handleUpdateProduct}
@@ -1286,7 +1287,7 @@ function AppContent() {
           isOpen={isAuthModalOpen}
           onClose={() => setIsAuthModalOpen(false)}
           onAuthenticated={handleSellerAuthenticated}
-          currentPin={currentStore.pin || 'josy2026'}
+          currentPin={currentStore.pin || DEFAULT_STORE_PIN}
           masterAdminPin={masterAdminPin}
         />
       )}

@@ -30,8 +30,10 @@ import {
 } from '../services/supabaseClient';
 import { 
   bulkUpsertProductsToSupabase, 
-  fetchProductsFromSupabase 
+  fetchProductsFromSupabase,
+  bulkUpsertStoresToSupabase
 } from '../services/supabaseService';
+import { useStore } from '../contexts/StoreContext';
 
 interface SupabaseSyncManagerProps {
   products: Product[];
@@ -118,16 +120,47 @@ CREATE TABLE IF NOT EXISTS public.special_promotions (
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS public.stores (
+  id TEXT PRIMARY KEY,
+  slug TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  tagline TEXT,
+  consultant_name TEXT NOT NULL,
+  whatsapp_number TEXT NOT NULL,
+  whatsapp_display TEXT NOT NULL,
+  instagram TEXT,
+  tiktok TEXT,
+  pin TEXT NOT NULL DEFAULT 'loja2026',
+  must_change_pin BOOLEAN NOT NULL DEFAULT true,
+  primary_color TEXT,
+  accent_color TEXT,
+  address TEXT,
+  city TEXT,
+  operating_hours TEXT,
+  trial_hours INTEGER DEFAULT 48,
+  max_mala_items INTEGER DEFAULT 15,
+  custom_domain TEXT,
+  subdomain TEXT,
+  is_default BOOLEAN DEFAULT false,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_stores_slug ON public.stores (slug);
+CREATE INDEX IF NOT EXISTS idx_stores_custom_domain ON public.stores (custom_domain);
+
 -- Permissões explícitas de acesso para anon e authenticated
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
 GRANT ALL ON TABLE public.products TO anon, authenticated, service_role;
 GRANT ALL ON TABLE public.mala_orders TO anon, authenticated, service_role;
 GRANT ALL ON TABLE public.special_promotions TO anon, authenticated, service_role;
+GRANT ALL ON TABLE public.stores TO anon, authenticated, service_role;
 
 -- Políticas de Acesso Público & Chave Anônima (RLS)
 ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.mala_orders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.special_promotions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.stores ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Public can view products" ON public.products;
 CREATE POLICY "Public can view products" ON public.products FOR SELECT USING (true);
@@ -141,6 +174,9 @@ CREATE POLICY "Public can use orders" ON public.mala_orders FOR ALL USING (true)
 DROP POLICY IF EXISTS "Public can use promotions" ON public.special_promotions;
 CREATE POLICY "Public can use promotions" ON public.special_promotions FOR ALL USING (true) WITH CHECK (true);
 
+DROP POLICY IF EXISTS "Public can use stores" ON public.stores;
+CREATE POLICY "Public can use stores" ON public.stores FOR ALL USING (true) WITH CHECK (true);
+
 -- Habilitar Sincronização em Tempo Real (Realtime)
 DO $$
 BEGIN
@@ -150,6 +186,12 @@ BEGIN
   ) THEN
     ALTER PUBLICATION supabase_realtime ADD TABLE public.products;
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables 
+    WHERE pubname = 'supabase_realtime' AND tablename = 'stores'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.stores;
+  END IF;
 END $$;`;
 
 export const SupabaseSyncManager: React.FC<SupabaseSyncManagerProps> = ({
@@ -157,6 +199,7 @@ export const SupabaseSyncManager: React.FC<SupabaseSyncManagerProps> = ({
   onProductsUpdatedFromCloud,
   onShowToast,
 }) => {
+  const { allStores } = useStore();
   const [config, setConfig] = useState(getSupabaseConfig());
   const [urlInput, setUrlInput] = useState(config.url);
   const [keyInput, setKeyInput] = useState(config.anonKey);
@@ -242,10 +285,11 @@ export const SupabaseSyncManager: React.FC<SupabaseSyncManagerProps> = ({
 
     setIsSyncingUp(true);
     const res = await bulkUpsertProductsToSupabase(products);
+    await bulkUpsertStoresToSupabase(allStores);
     setIsSyncingUp(false);
 
     if (res.success) {
-      onShowToast(`Sucesso! ${res.count} peças salvas na nuvem Supabase.`);
+      onShowToast(`Sucesso! ${res.count} peças e ${allStores.length} lojas salvas na nuvem Supabase.`);
       handleTestConnection();
     } else {
       onShowToast(res.message);

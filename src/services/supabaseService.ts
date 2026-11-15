@@ -1,4 +1,4 @@
-import { Product, MalaOrder, SpecialDatePromotion } from '../types';
+import { Product, MalaOrder, SpecialDatePromotion, StoreConfig } from '../types';
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
 
 /**
@@ -492,3 +492,187 @@ export function subscribeToPromotionsRealtime(onPromoChange: () => void): () => 
     return () => {};
   }
 }
+
+/**
+ * Converte registro da tabela 'stores' (snake_case) para StoreConfig
+ */
+export function mapRowToStore(row: any): StoreConfig {
+  return {
+    id: String(row.id),
+    slug: String(row.slug || row.id),
+    name: String(row.name || 'Loja'),
+    tagline: row.tagline ? String(row.tagline) : undefined,
+    consultantName: String(row.consultant_name || 'Consultora'),
+    whatsappNumber: String(row.whatsapp_number || ''),
+    whatsappDisplay: String(row.whatsapp_display || ''),
+    instagram: row.instagram ? String(row.instagram) : undefined,
+    tiktok: row.tiktok ? String(row.tiktok) : undefined,
+    pin: String(row.pin || 'loja2026'),
+    mustChangePin: row.must_change_pin === undefined ? false : Boolean(row.must_change_pin),
+    primaryColor: row.primary_color ? String(row.primary_color) : undefined,
+    accentColor: row.accent_color ? String(row.accent_color) : undefined,
+    address: row.address ? String(row.address) : undefined,
+    city: row.city ? String(row.city) : undefined,
+    operatingHours: row.operating_hours ? String(row.operating_hours) : undefined,
+    trialHours: row.trial_hours ? Number(row.trial_hours) : 48,
+    maxMalaItems: row.max_mala_items ? Number(row.max_mala_items) : 15,
+    customDomain: row.custom_domain ? String(row.custom_domain) : undefined,
+    subdomain: row.subdomain ? String(row.subdomain) : undefined,
+    isDefault: Boolean(row.is_default),
+  };
+}
+
+/**
+ * Converte StoreConfig para o formato da tabela 'stores' no Supabase
+ */
+export function mapStoreToRow(store: StoreConfig) {
+  return {
+    id: store.id,
+    slug: store.slug,
+    name: store.name,
+    tagline: store.tagline ?? null,
+    consultant_name: store.consultantName,
+    whatsapp_number: store.whatsappNumber,
+    whatsapp_display: store.whatsappDisplay,
+    instagram: store.instagram ?? null,
+    tiktok: store.tiktok ?? null,
+    pin: store.pin || 'loja2026',
+    must_change_pin: store.mustChangePin === true,
+    primary_color: store.primaryColor ?? null,
+    accent_color: store.accentColor ?? null,
+    address: store.address ?? null,
+    city: store.city ?? null,
+    operating_hours: store.operatingHours ?? null,
+    trial_hours: store.trialHours ?? 48,
+    max_mala_items: store.maxMalaItems ?? 15,
+    custom_domain: store.customDomain ?? null,
+    subdomain: store.subdomain ?? null,
+    is_default: Boolean(store.isDefault),
+    updated_at: new Date().toISOString(),
+  };
+}
+
+/**
+ * Busca todas as lojas cadastradas na tabela 'stores' do Supabase
+ */
+export async function fetchStoresFromSupabase(): Promise<StoreConfig[] | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+
+  try {
+    const { data, error } = await client
+      .from('stores')
+      .select('*')
+      .order('is_default', { ascending: false });
+
+    if (error) {
+      console.warn('Tabela stores ainda não disponível ou erro ao buscar lojas:', error.message);
+      return null;
+    }
+
+    if (!data || !Array.isArray(data)) return [];
+    return data.map(mapRowToStore);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Insere ou atualiza uma loja (incluindo senha e status de primeiro acesso) no Supabase
+ */
+export async function upsertStoreInSupabase(store: StoreConfig): Promise<boolean> {
+  const client = getSupabaseClient();
+  if (!client) return false;
+
+  try {
+    const { error } = await client
+      .from('stores')
+      .upsert(mapStoreToRow(store), { onConflict: 'id' });
+
+    if (error) {
+      console.warn('Erro ao salvar loja no Supabase:', error.message);
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Sincroniza todas as lojas locais para a tabela 'stores' no Supabase
+ */
+export async function bulkUpsertStoresToSupabase(stores: StoreConfig[]): Promise<boolean> {
+  const client = getSupabaseClient();
+  if (!client || !stores || stores.length === 0) return false;
+
+  try {
+    const rows = stores.map(mapStoreToRow);
+    const { error } = await client
+      .from('stores')
+      .upsert(rows, { onConflict: 'id' });
+
+    if (error) {
+      console.warn('Erro ao sincronizar lojas no Supabase:', error.message);
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Exclui uma loja da tabela 'stores' no Supabase
+ */
+export async function deleteStoreFromSupabase(storeId: string): Promise<boolean> {
+  const client = getSupabaseClient();
+  if (!client) return false;
+
+  try {
+    const { error } = await client
+      .from('stores')
+      .delete()
+      .eq('id', storeId);
+
+    if (error) {
+      console.warn('Erro ao excluir loja no Supabase:', error.message);
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Inscreve-se nas atualizações em tempo real da tabela 'stores'
+ */
+export function subscribeToStoresRealtime(onStoresChange: () => void): () => void {
+  const client = getSupabaseClient();
+  if (!client) return () => {};
+
+  try {
+    const channel = client
+      .channel('public:stores:changes')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'stores' },
+        () => {
+          onStoresChange();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      try {
+        client.removeChannel(channel);
+      } catch {
+        // ignore
+      }
+    };
+  } catch {
+    return () => {};
+  }
+}
+

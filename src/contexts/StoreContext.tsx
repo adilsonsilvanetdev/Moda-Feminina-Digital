@@ -4,11 +4,20 @@ import {
   DEFAULT_STORE, 
   DEFAULT_STORE_SLUG, 
   DEFAULT_STORE_ID,
+  DEFAULT_STORE_PIN,
   getStoredStores, 
   saveStoredStores, 
   getStoredCurrentStoreSlug, 
   saveStoredCurrentStoreSlug 
 } from '../data/defaultStores';
+import { isSupabaseConfigured } from '../services/supabaseClient';
+import {
+  fetchStoresFromSupabase,
+  upsertStoreInSupabase,
+  bulkUpsertStoresToSupabase,
+  deleteStoreFromSupabase,
+  subscribeToStoresRealtime,
+} from '../services/supabaseService';
 
 interface StoreContextType {
   currentStore: StoreConfig;
@@ -17,6 +26,7 @@ interface StoreContextType {
   switchStore: (slugOrId: string) => void;
   saveStoreConfig: (updatedStore: StoreConfig) => void;
   createStore: (newStoreData: Omit<StoreConfig, 'id' | 'isDefault'>) => StoreConfig;
+  resetStorePin: (storeId: string) => void;
   deleteStore: (storeId: string) => void;
   getStoreShareUrl: (slug?: string) => string;
 }
@@ -142,6 +152,59 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [stores]);
 
+  // Sincroniza lojas com a tabela 'stores' no Supabase ao iniciar e em tempo real
+  useEffect(() => {
+    let unsub: (() => void) | null = null;
+
+    const syncStoresFromCloud = async () => {
+      if (!isSupabaseConfigured()) return;
+      try {
+        const cloudStores = await fetchStoresFromSupabase();
+        if (cloudStores && cloudStores.length > 0) {
+          const sanitized = cloudStores.map((s) => ({
+            ...DEFAULT_STORE,
+            ...s,
+          }));
+          saveStoredStores(sanitized);
+          setStores(sanitized);
+        } else if (cloudStores && cloudStores.length === 0) {
+          // Tabela existe e está vazia -> popula com as lojas iniciais
+          const localStores = getStoredStores();
+          await bulkUpsertStoresToSupabase(localStores);
+        }
+      } catch (err) {
+        console.warn('Sincronização inicial de lojas em modo local:', err);
+      }
+    };
+
+    syncStoresFromCloud();
+
+    if (isSupabaseConfigured()) {
+      unsub = subscribeToStoresRealtime(() => {
+        fetchStoresFromSupabase().then((latest) => {
+          if (latest && latest.length > 0) {
+            const sanitized = latest.map((s) => ({
+              ...DEFAULT_STORE,
+              ...s,
+            }));
+            saveStoredStores(sanitized);
+            setStores(sanitized);
+          }
+        });
+      });
+    }
+
+    const handleConfigUpdate = () => {
+      syncStoresFromCloud();
+    };
+    window.addEventListener('jb_supabase_config_updated', handleConfigUpdate);
+
+    return () => {
+      if (unsub) unsub();
+      window.removeEventListener('jb_supabase_config_updated', handleConfigUpdate);
+    };
+  }, []);
+
   // Determine the active store object with 100% null/undefined safety
   const currentStore = useMemo((): StoreConfig => {
     if (!stores || stores.length === 0) return DEFAULT_STORE;
@@ -239,7 +302,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [stores]);
 
-  // Save / Update store configuration safely
+  // Save / Update store configuration safely (local + Supabase)
   const saveStoreConfig = useCallback((updatedStore: StoreConfig) => {
     if (!updatedStore || !updatedStore.id) return;
 
@@ -255,17 +318,23 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return next;
     });
 
+    if (isSupabaseConfigured()) {
+      upsertStoreInSupabase(updatedStore);
+    }
+
     if (updatedStore.id === currentStore.id) {
       setCurrentStoreSlug(updatedStore.slug);
       saveStoredCurrentStoreSlug(updatedStore.slug);
     }
   }, [currentStore.id]);
 
-  // Create a brand new store
+  // Create a brand new store with uniform default PIN requiring first-access change
   const createStore = useCallback((newStoreData: Omit<StoreConfig, 'id' | 'isDefault'>) => {
     const cleanSlug = newStoreData.slug
       ? newStoreData.slug.toLowerCase().trim().replace(/[^a-z0-9-]/g, '-')
       : (newStoreData.name || 'loja').toLowerCase().trim().replace(/[^a-z0-9-]/g, '-');
+
+    const resolvedPin = (newStoreData.pin || '').trim() || DEFAULT_STORE_PIN;
 
     const newStore: StoreConfig = {
       ...DEFAULT_STORE,
@@ -275,7 +344,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       isDefault: false,
       trialHours: newStoreData.trialHours || 48,
       maxMalaItems: newStoreData.maxMalaItems || 15,
-      pin: newStoreData.pin || '1234',
+      pin: resolvedPin,
+      mustChangePin: resolvedPin === DEFAULT_STORE_PIN ? true : Boolean(newStoreData.mustChangePin ?? true),
     };
 
     setStores((prev) => {
@@ -284,7 +354,36 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return next;
     });
 
+    if (isSupabaseConfigured()) {
+      upsertStoreInSupabase(newStore);
+    }
+
     return newStore;
+  }, []);
+
+  // Reset store PIN back to default password and require new password on next owner login
+  const resetStorePin = useCallback((storeId: string) => {
+    let resetTarget: StoreConfig | null = null;
+
+    setStores((prev) => {
+      const next = prev.map((s) => {
+        if (s && s.id === storeId) {
+          resetTarget = {
+            ...s,
+            pin: DEFAULT_STORE_PIN,
+            mustChangePin: true,
+          };
+          return resetTarget;
+        }
+        return s;
+      });
+      saveStoredStores(next);
+      return next;
+    });
+
+    if (resetTarget && isSupabaseConfigured()) {
+      upsertStoreInSupabase(resetTarget);
+    }
   }, []);
 
   // Delete a non-default store
@@ -298,6 +397,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       saveStoredStores(next);
       return next;
     });
+    if (isSupabaseConfigured()) {
+      deleteStoreFromSupabase(storeId);
+    }
     if (currentStore.id === storeId) {
       switchStore(DEFAULT_STORE_SLUG);
     }
@@ -335,6 +437,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         switchStore,
         saveStoreConfig,
         createStore,
+        resetStorePin,
         deleteStore,
         getStoreShareUrl,
       }}
@@ -354,6 +457,7 @@ export const useStore = (): StoreContextType => {
       switchStore: () => {},
       saveStoreConfig: () => {},
       createStore: () => DEFAULT_STORE,
+      resetStorePin: () => {},
       deleteStore: () => {},
       getStoreShareUrl: () => (typeof window !== 'undefined' ? window.location.href : ''),
     };
