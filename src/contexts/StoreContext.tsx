@@ -169,6 +169,30 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const isDefaultStore = (currentStore.id || '').toLowerCase() === DEFAULT_STORE_ID || 
                          (currentStore.slug || '').toLowerCase() === DEFAULT_STORE_SLUG;
 
+  // Atualiza automaticamente o título do navegador e meta tags conforme a loja selecionada
+  useEffect(() => {
+    if (typeof document === 'undefined' || !currentStore) return;
+    const storeTitle = currentStore.name?.trim() || 'Jô Bolsas Glamour';
+    document.title = storeTitle;
+
+    const ogTitle = document.querySelector('meta[property="og:title"]');
+    if (ogTitle) {
+      ogTitle.setAttribute('content', storeTitle);
+    }
+
+    if (currentStore.tagline) {
+      const fullDesc = `${storeTitle}: ${currentStore.tagline}`;
+      const metaDesc = document.querySelector('meta[name="description"]');
+      if (metaDesc) {
+        metaDesc.setAttribute('content', fullDesc);
+      }
+      const ogDesc = document.querySelector('meta[property="og:description"]');
+      if (ogDesc) {
+        ogDesc.setAttribute('content', fullDesc);
+      }
+    }
+  }, [currentStore]);
+
   // Listen to popstate (navegador avançar/voltar)
   useEffect(() => {
     const handlePopState = () => {

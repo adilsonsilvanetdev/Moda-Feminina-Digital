@@ -21,6 +21,8 @@ export interface StoreConfig {
   isDefault?: boolean;
 }
 
+export type PanelAuthRole = 'none' | 'store_owner' | 'super_admin';
+
 export interface Product {
   id: string;
   storeId?: string; // Identificador da loja proprietária do produto (opcional para retrocompatibilidade)

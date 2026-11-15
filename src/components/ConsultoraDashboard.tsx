@@ -3,9 +3,9 @@ import {
   Package, Clock, CheckCircle2, User, MapPin, Sparkles, MessageCircle, 
   FileText, Send, RefreshCw, ArrowLeft, Plus, ExternalLink, Copy, Store, 
   Search, Trash2, Check, ShoppingBag, Eye, Calendar, Phone, Home, AlertCircle,
-  Lock, KeyRound, Pencil, Tag, SlidersHorizontal, Cloud, Database
+  Lock, KeyRound, Pencil, Tag, SlidersHorizontal, Cloud, Database, Shield
 } from 'lucide-react';
-import { MalaOrder, MalaItem, Product, SpecialDatePromotion } from '../types';
+import { MalaOrder, MalaItem, Product, SpecialDatePromotion, PanelAuthRole } from '../types';
 import { SAMPLE_PRODUCTS, MAX_MALA_ITEMS } from '../data/products';
 import { 
   buildStylistToClientWhatsAppLink, 
@@ -39,6 +39,8 @@ interface ConsultoraDashboardProps {
   onTestLiveSpecialModal?: () => void;
   onProductsUpdatedFromCloud?: (cloudProducts: Product[]) => void;
   onShowToast?: (message: string) => void;
+  authRole?: PanelAuthRole;
+  onUpdateMasterAdminPin?: (newPin: string) => void;
 }
 
 export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
@@ -60,13 +62,21 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
   onTestLiveSpecialModal,
   onProductsUpdatedFromCloud,
   onShowToast,
+  authRole = 'store_owner',
+  onUpdateMasterAdminPin,
 }) => {
   const { currentStore, allStores, isDefaultStore, saveStoreConfig } = useStore();
+  const isSuperAdmin = authRole === 'super_admin';
+
   // Navigation tabs: 'create', 'products', 'specialDates', 'orders', 'supabase', 'stores'
   const [activeTab, setActiveTab] = useState<'create' | 'products' | 'specialDates' | 'orders' | 'supabase' | 'stores'>('create');
   const [isChangingPin, setIsChangingPin] = useState(false);
   const [newPinValue, setNewPinValue] = useState('');
+  const [pinChangeError, setPinChangeError] = useState<string | null>(null);
   const [pinChangeSuccess, setPinChangeSuccess] = useState(false);
+  const [isChangingAdmPin, setIsChangingAdmPin] = useState(false);
+  const [newAdmPinValue, setNewAdmPinValue] = useState('');
+  const [admPinChangeSuccess, setAdmPinChangeSuccess] = useState(false);
   const [isCloudConnected, setIsCloudConnected] = useState(isSupabaseConfigured());
   // Senha específica para configuração do Banco de Dados
   const [dbPin, setDbPin] = useState<string>(() => {
@@ -78,6 +88,13 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
   const [isChangingDbPin, setIsChangingDbPin] = useState(false);
   const [newDbPinValue, setNewDbPinValue] = useState('');
   const [dbPinChangeSuccess, setDbPinChangeSuccess] = useState(false);
+
+  // Impede que o dono de uma loja acesse as abas exclusivas do ADM das Aplicações
+  useEffect(() => {
+    if (!isSuperAdmin && (activeTab === 'stores' || activeTab === 'supabase')) {
+      setActiveTab('create');
+    }
+  }, [isSuperAdmin, activeTab]);
 
   useEffect(() => {
     const handleConfigChange = () => {
@@ -387,11 +404,22 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
       <div className="bg-[#141113] text-white py-6 border-b border-[#2A2025]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs uppercase tracking-widest text-[#F5BAC7] font-semibold flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-[#F5BAC7]" />
                 Área da Vendedora {currentStore.consultantName || 'Josy'} · {currentStore.name}
               </span>
+              {isSuperAdmin ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-200 border border-indigo-400/30 text-[10px] font-bold uppercase tracking-wider">
+                  <Shield className="w-3 h-3 text-indigo-300" />
+                  ADM das Aplicações
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#B84E67]/25 text-[#F5BAC7] border border-[#F2BAC7]/30 text-[10px] font-bold uppercase tracking-wider">
+                  <Store className="w-3 h-3 text-[#F5BAC7]" />
+                  Acesso Dono da Loja
+                </span>
+              )}
             </div>
             <h1 className="font-editorial text-2xl sm:text-3xl font-medium mt-1 text-white">
               Montar Mala para Cliente & Gestão de Provadores
@@ -405,19 +433,31 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
             <button
               onClick={() => setIsChangingPin(true)}
               className="px-3 py-2 bg-[#251E22] text-[#F0D5DD] hover:text-white hover:bg-[#32282E] border border-[#F2BAC7]/30 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-              title={`Alterar o PIN / Senha de acesso de ${currentStore.consultantName || 'Josy'}`}
+              title={`Alterar o PIN / Senha de acesso da loja ${currentStore.name}`}
             >
               <KeyRound className="w-3.5 h-3.5 text-[#F5BAC7]" />
-              <span>Senha de {currentStore.consultantName || 'Josy'}</span>
+              <span>Senha da Loja</span>
             </button>
-            <button
-              onClick={() => setIsChangingDbPin(true)}
-              className="px-3 py-2 bg-[#1f2937] text-cyan-200 hover:text-white hover:bg-[#374151] border border-cyan-500/30 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-              title="Alterar a Senha de Acesso às configurações do Banco de Dados"
-            >
-              <Database className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Senha do BD</span>
-            </button>
+            {isSuperAdmin && onUpdateMasterAdminPin && (
+              <button
+                onClick={() => setIsChangingAdmPin(true)}
+                className="px-3 py-2 bg-indigo-950/80 text-indigo-200 hover:text-white hover:bg-indigo-900 border border-indigo-400/30 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                title="Alterar a senha master do ADM das Aplicações"
+              >
+                <Shield className="w-3.5 h-3.5 text-indigo-300" />
+                <span>Senha ADM</span>
+              </button>
+            )}
+            {isSuperAdmin && (
+              <button
+                onClick={() => setIsChangingDbPin(true)}
+                className="px-3 py-2 bg-[#1f2937] text-cyan-200 hover:text-white hover:bg-[#374151] border border-cyan-500/30 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                title="Alterar a Senha de Acesso às configurações do Banco de Dados"
+              >
+                <Database className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Senha do BD</span>
+              </button>
+            )}
 
             <button
               onClick={onReturnToStore}
@@ -431,7 +471,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
               <button
                 onClick={onLogout}
                 className="px-3 py-2 bg-red-950/60 hover:bg-red-900 text-red-200 hover:text-white border border-red-700/50 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-                title="Sair e bloquear acesso à área da vendedora"
+                title="Sair e bloquear acesso ao painel"
               >
                 <Lock className="w-3.5 h-3.5" />
                 <span>Bloquear / Sair</span>
@@ -441,10 +481,10 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
         </div>
       </div>
 
-      {/* Main Tab Controls - Grid Responsiva: Celular (2 colunas), Tablet (3 colunas) e PC (6 colunas lado a lado) */}
+      {/* Main Tab Controls */}
       <div className="bg-white border-b border-[#F2DEE4] sticky top-0 z-20 shadow-xs">
         <div className="max-w-7xl mx-auto px-2 sm:px-4 lg:px-8 py-2 sm:py-2.5">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 sm:gap-2">
+          <div className={`grid grid-cols-2 sm:grid-cols-3 ${isSuperAdmin ? 'lg:grid-cols-6' : 'lg:grid-cols-4'} gap-1.5 sm:gap-2`}>
             
             {/* Opção 1: Montar Mala */}
             <button
@@ -526,47 +566,51 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
               </span>
             </button>
 
-            {/* Opção 5: Banco de Dados */}
-            <button
-              onClick={() => setActiveTab('supabase')}
-              className={`px-2.5 py-2 sm:px-3 sm:py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-1.5 transition-all cursor-pointer border ${
-                activeTab === 'supabase'
-                  ? 'bg-[#0f172a] text-cyan-200 border-cyan-500/50 shadow-xs ring-1 ring-cyan-500/40'
-                  : 'bg-white text-cyan-800 border-cyan-200 hover:bg-cyan-50/50 hover:text-cyan-900'
-              }`}
-              title="Configurações e sincronização do Banco de Dados em nuvem"
-            >
-              <div className="flex items-center gap-1.5 min-w-0">
-                <Database className="w-3.5 h-3.5 text-cyan-500 shrink-0" />
-                <span className="truncate font-bold">Banco de dados</span>
-              </div>
-              <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold shrink-0 ${
-                isCloudConnected 
-                  ? 'bg-emerald-600 text-white' 
-                  : 'bg-amber-100 text-amber-900 border border-amber-300'
-              }`}>
-                {isCloudConnected ? 'Conectado' : 'Configurar'}
-              </span>
-            </button>
+            {/* Opção 5: Banco de Dados (Exclusivo ADM das Aplicações) */}
+            {isSuperAdmin && (
+              <button
+                onClick={() => setActiveTab('supabase')}
+                className={`px-2.5 py-2 sm:px-3 sm:py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-1.5 transition-all cursor-pointer border ${
+                  activeTab === 'supabase'
+                    ? 'bg-[#0f172a] text-cyan-200 border-cyan-500/50 shadow-xs ring-1 ring-cyan-500/40'
+                    : 'bg-white text-cyan-800 border-cyan-200 hover:bg-cyan-50/50 hover:text-cyan-900'
+                }`}
+                title="Configurações e sincronização do Banco de Dados em nuvem"
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Database className="w-3.5 h-3.5 text-cyan-500 shrink-0" />
+                  <span className="truncate font-bold">Banco de dados</span>
+                </div>
+                <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold shrink-0 ${
+                  isCloudConnected 
+                    ? 'bg-emerald-600 text-white' 
+                    : 'bg-amber-100 text-amber-900 border border-amber-300'
+                }`}>
+                  {isCloudConnected ? 'Conectado' : 'Configurar'}
+                </span>
+              </button>
+            )}
 
-            {/* Opção 6: Multi-Lojas */}
-            <button
-              onClick={() => setActiveTab('stores')}
-              className={`px-2.5 py-2 sm:px-3 sm:py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-1.5 transition-all cursor-pointer border ${
-                activeTab === 'stores'
-                  ? 'bg-[#141113] text-white border-[#141113] shadow-xs ring-1 ring-[#F2BAC7]/40'
-                  : 'bg-white text-[#5A4D54] border-[#F0D5DD] hover:bg-[#FAF6F7] hover:text-[#141113]'
-              }`}
-              title="Gerenciar múltiplas lojas, links dedicados e configurações"
-            >
-              <div className="flex items-center gap-1.5 min-w-0">
-                <Store className="w-3.5 h-3.5 text-[#F5BAC7] shrink-0" />
-                <span className="truncate font-semibold">Multi-Lojas</span>
-              </div>
-              <span className="bg-[#FAF0F3] text-[#B84E67] border border-[#F2BAC7]/40 text-[10px] px-1.5 py-0.5 rounded-full font-bold shrink-0">
-                {allStores.length} {allStores.length === 1 ? 'Loja' : 'Lojas'}
-              </span>
-            </button>
+            {/* Opção 6: Multi-Lojas (Exclusivo ADM das Aplicações) */}
+            {isSuperAdmin && (
+              <button
+                onClick={() => setActiveTab('stores')}
+                className={`px-2.5 py-2 sm:px-3 sm:py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-1.5 transition-all cursor-pointer border ${
+                  activeTab === 'stores'
+                    ? 'bg-[#141113] text-white border-[#141113] shadow-xs ring-1 ring-[#F2BAC7]/40'
+                    : 'bg-white text-[#5A4D54] border-[#F0D5DD] hover:bg-[#FAF6F7] hover:text-[#141113]'
+                }`}
+                title="Gerenciar múltiplas lojas, links dedicados e configurações"
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Store className="w-3.5 h-3.5 text-[#F5BAC7] shrink-0" />
+                  <span className="truncate font-semibold">Multi-Lojas</span>
+                </div>
+                <span className="bg-[#FAF0F3] text-[#B84E67] border border-[#F2BAC7]/40 text-[10px] px-1.5 py-0.5 rounded-full font-bold shrink-0">
+                  {allStores.length} {allStores.length === 1 ? 'Loja' : 'Lojas'}
+                </span>
+              </button>
+            )}
 
           </div>
         </div>
@@ -1697,9 +1741,9 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
         )}
 
         {/* =============================================================== */}
-        {/* TAB 5: INTEGRAÇÃO SUPABASE & NUVEM                              */}
+        {/* TAB 5: INTEGRAÇÃO SUPABASE & NUVEM (SOMENTE ADM)                */}
         {/* =============================================================== */}
-        {activeTab === 'supabase' && (
+        {activeTab === 'supabase' && isSuperAdmin && (
           <SupabaseSyncManager
             products={products}
             onProductsUpdatedFromCloud={(cloudProducts) => {
@@ -1716,9 +1760,9 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
         )}
 
         {/* =============================================================== */}
-        {/* TAB 6: GESTÃO MULTI-LOJAS & CONFIGURAÇÕES                      */}
+        {/* TAB 6: GESTÃO MULTI-LOJAS & CONFIGURAÇÕES (SOMENTE ADM)         */}
         {/* =============================================================== */}
-        {activeTab === 'stores' && (
+        {activeTab === 'stores' && isSuperAdmin && (
           <StoreManager
             onShowToast={onShowToast}
             onReturnToStore={onReturnToStore}
@@ -1727,7 +1771,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
 
       </div>
 
-      {/* Modal para Alterar Senha / PIN da Josy */}
+      {/* Modal para Alterar Senha / PIN da Loja Atual */}
       {isChangingPin && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl border border-[#F2DEE4] space-y-4 animate-fadeIn">
@@ -1735,13 +1779,14 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
               <div className="flex items-center gap-2">
                 <KeyRound className="w-5 h-5 text-[#B84E67]" />
                 <h3 className="font-editorial text-lg font-medium text-[#181316]">
-                  Alterar Senha de Acesso
+                  Alterar Senha da Loja
                 </h3>
               </div>
               <button
                 onClick={() => {
                   setIsChangingPin(false);
                   setPinChangeSuccess(false);
+                  setPinChangeError(null);
                 }}
                 className="text-stone-400 hover:text-stone-700 text-xs font-semibold cursor-pointer"
               >
@@ -1750,16 +1795,17 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
             </div>
 
             <p className="text-xs text-[#5A4D54]">
-              Defina uma nova senha para proteger a Área da Vendedora Josy contra acessos públicos.
+              Defina uma nova senha para proteger o painel da loja <strong>{currentStore.name}</strong> ({currentStore.consultantName || 'Consultora'}).
             </p>
 
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 if (newPinValue.trim().length < 3) {
-                  alert('A senha deve ter pelo menos 3 caracteres.');
+                  setPinChangeError('A senha deve ter pelo menos 3 caracteres.');
                   return;
                 }
+                setPinChangeError(null);
                 if (onUpdatePin) {
                   onUpdatePin(newPinValue.trim());
                 }
@@ -1774,21 +1820,30 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
             >
               <div>
                 <label className="block text-xs font-semibold text-[#181316] mb-1">
-                  Nova Senha / PIN
+                  Nova Senha / PIN da Loja
                 </label>
                 <input
                   type="password"
                   required
                   placeholder="Digite a nova senha segura"
                   value={newPinValue}
-                  onChange={(e) => setNewPinValue(e.target.value)}
+                  onChange={(e) => {
+                    setNewPinValue(e.target.value);
+                    if (pinChangeError) setPinChangeError(null);
+                  }}
                   className="w-full text-sm px-3.5 py-2.5 border border-[#F0D5DD] rounded-xl focus:outline-none focus:border-[#B84E67]"
                 />
               </div>
 
+              {pinChangeError && (
+                <div className="text-xs text-red-700 bg-red-50 border border-red-200 p-2 rounded-lg text-center font-medium">
+                  {pinChangeError}
+                </div>
+              )}
+
               {pinChangeSuccess && (
                 <div className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 p-2 rounded-lg text-center font-medium">
-                  Senha alterada com sucesso!
+                  Senha da loja alterada com sucesso!
                 </div>
               )}
 
@@ -1805,6 +1860,83 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                   className="flex-1 py-2 text-xs font-semibold bg-[#181316] text-[#FAF6F7] rounded-lg hover:bg-[#2A2025] cursor-pointer"
                 >
                   Salvar Nova Senha
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal para Alterar Senha Master do ADM das Aplicações */}
+      {isSuperAdmin && isChangingAdmPin && onUpdateMasterAdminPin && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl border border-indigo-200 space-y-4 animate-fadeIn">
+            <div className="flex items-center justify-between border-b border-[#F2DEE4] pb-3">
+              <div className="flex items-center gap-2">
+                <Shield className="w-5 h-5 text-indigo-700" />
+                <h3 className="font-editorial text-lg font-medium text-[#181316]">
+                  Senha do ADM das Aplicações
+                </h3>
+              </div>
+              <button
+                onClick={() => {
+                  setIsChangingAdmPin(false);
+                  setAdmPinChangeSuccess(false);
+                }}
+                className="text-stone-400 hover:text-stone-700 text-xs font-semibold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-xs text-[#5A4D54]">
+              Altere a senha master que libera o painel Multi-Lojas e administração da plataforma.
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (newAdmPinValue.trim().length < 4) return;
+                onUpdateMasterAdminPin(newAdmPinValue.trim());
+                setAdmPinChangeSuccess(true);
+                setTimeout(() => {
+                  setAdmPinChangeSuccess(false);
+                  setIsChangingAdmPin(false);
+                  setNewAdmPinValue('');
+                }, 1500);
+              }}
+              className="space-y-3"
+            >
+              <div>
+                <label className="block text-xs font-semibold text-[#181316] mb-1">
+                  Nova Senha Master ADM (mínimo 4 caracteres)
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={4}
+                  placeholder="Digite a nova senha master"
+                  value={newAdmPinValue}
+                  onChange={(e) => setNewAdmPinValue(e.target.value)}
+                  className="w-full text-sm px-3.5 py-2.5 border border-[#F0D5DD] rounded-xl focus:outline-none focus:border-indigo-600"
+                />
+              </div>
+              {admPinChangeSuccess && (
+                <div className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 p-2 rounded-lg text-center font-medium">
+                  Senha do ADM atualizada com sucesso!
+                </div>
+              )}
+              <div className="flex items-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsChangingAdmPin(false)}
+                  className="flex-1 py-2 text-xs text-stone-600 border border-stone-200 rounded-lg hover:bg-stone-50 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-2 text-xs font-semibold bg-indigo-950 text-white rounded-lg hover:bg-indigo-900 cursor-pointer"
+                >
+                  Salvar Senha ADM
                 </button>
               </div>
             </form>

@@ -44,6 +44,7 @@ export const StoreManager: React.FC<StoreManagerProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // Form state for editing current store
   const [editForm, setEditForm] = useState<StoreConfig>({ ...currentStore });
@@ -547,18 +548,37 @@ export const StoreManager: React.FC<StoreManagerProps> = ({
                   </div>
 
                   {!isMain && (
-                    <button
-                      onClick={() => {
-                        if (confirm(`Tem certeza que deseja excluir a loja "${st.name}"?`)) {
-                          deleteStore(st.id);
-                          if (onShowToast) onShowToast(`Loja "${st.name}" removida.`);
-                        }
-                      }}
-                      className="p-1.5 text-stone-400 hover:text-red-600 rounded-lg transition-colors cursor-pointer"
-                      title="Excluir esta loja"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    confirmDeleteId === st.id ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            deleteStore(st.id);
+                            setConfirmDeleteId(null);
+                            if (onShowToast) onShowToast(`Loja "${st.name}" removida.`);
+                          }}
+                          className="px-2 py-1 bg-red-600 text-white text-[10px] font-bold rounded-md hover:bg-red-700 cursor-pointer"
+                        >
+                          Confirmar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-2 py-1 bg-stone-100 text-stone-600 text-[10px] font-semibold rounded-md hover:bg-stone-200 cursor-pointer"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(st.id)}
+                        className="p-1.5 text-stone-400 hover:text-red-600 rounded-lg transition-colors cursor-pointer"
+                        title="Excluir esta loja"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )
                   )}
                 </div>
 

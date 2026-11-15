@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
-import { Lock, Eye, EyeOff, ShieldCheck, X, KeyRound, AlertCircle } from 'lucide-react';
+import { Lock, Eye, EyeOff, ShieldCheck, X, KeyRound, AlertCircle, Store, Shield } from 'lucide-react';
 import { useStore } from '../contexts/StoreContext';
 
 interface SellerAuthModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onAuthenticated: () => void;
+  onAuthenticated: (role: 'store_owner' | 'super_admin') => void;
   currentPin: string;
+  masterAdminPin: string;
 }
 
 export const SellerAuthModal: React.FC<SellerAuthModalProps> = ({
@@ -14,24 +15,46 @@ export const SellerAuthModal: React.FC<SellerAuthModalProps> = ({
   onClose,
   onAuthenticated,
   currentPin,
+  masterAdminPin,
 }) => {
   const { currentStore } = useStore();
+  const [accessMode, setAccessMode] = useState<'store_owner' | 'super_admin'>('store_owner');
   const [pinInput, setPinInput] = useState('');
   const [showPin, setShowPin] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
-  const validPin = (currentStore.pin || currentPin || 'josy2026').trim();
+  const validStorePin = (currentStore.pin || currentPin || 'josy2026').trim();
+  const validMasterPin = (masterAdminPin || 'adm2026').trim();
+
+  const handleModeSwitch = (mode: 'store_owner' | 'super_admin') => {
+    setAccessMode(mode);
+    setPinInput('');
+    setErrorMessage(null);
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (pinInput.trim() === validPin) {
+    const entered = pinInput.trim();
+
+    if (accessMode === 'super_admin') {
+      if (entered === validMasterPin) {
+        setErrorMessage(null);
+        setPinInput('');
+        onAuthenticated('super_admin');
+      } else {
+        setErrorMessage('Senha do ADM das Aplicações incorreta.');
+      }
+      return;
+    }
+
+    if (entered === validStorePin) {
       setErrorMessage(null);
       setPinInput('');
-      onAuthenticated();
+      onAuthenticated('store_owner');
     } else {
-      setErrorMessage('PIN/Senha incorreta. Tente novamente.');
+      setErrorMessage(`PIN incorreto para a loja ${currentStore.name}.`);
     }
   };
 
@@ -39,39 +62,91 @@ export const SellerAuthModal: React.FC<SellerAuthModalProps> = ({
     <div className="fixed inset-0 z-50 overflow-y-auto bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="relative bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden border border-[#F2DEE4] animate-fadeIn">
         {/* Header */}
-        <div className="p-6 border-b border-[#F2DEE4] bg-[#FAF6F7] flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-full bg-[#181316] text-[#F5BAC7] flex items-center justify-center">
-              <Lock className="w-4 h-4" />
+        <div className="p-5 sm:p-6 border-b border-[#F2DEE4] bg-[#FAF6F7] flex items-center justify-between">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+              accessMode === 'super_admin'
+                ? 'bg-indigo-950 text-indigo-200'
+                : 'bg-[#181316] text-[#F5BAC7]'
+            }`}>
+              {accessMode === 'super_admin' ? (
+                <Shield className="w-4 h-4" />
+              ) : (
+                <Lock className="w-4 h-4" />
+              )}
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-[10px] uppercase font-bold tracking-wider text-[#B84E67] block">
-                Acesso Restrito
+                {accessMode === 'super_admin' ? 'Administração Geral' : 'Acesso Exclusivo da Loja'}
               </span>
-              <h3 className="font-editorial text-lg font-medium text-[#181316]">
-                Área da Vendedora {currentStore.consultantName || 'Josy'}
+              <h3 className="font-editorial text-lg font-medium text-[#181316] truncate">
+                {accessMode === 'super_admin'
+                  ? 'ADM das Aplicações'
+                  : currentStore.name}
               </h3>
             </div>
           </div>
 
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 text-stone-400 hover:text-stone-700 rounded-full cursor-pointer"
+            className="p-1.5 text-stone-400 hover:text-stone-700 rounded-full cursor-pointer shrink-0"
             aria-label="Fechar"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
+        {/* Mode Selector: Dono da Loja vs ADM das Aplicações */}
+        <div className="px-6 pt-4">
+          <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#FAF6F7] rounded-xl border border-[#F0D5DD]">
+            <button
+              type="button"
+              onClick={() => handleModeSwitch('store_owner')}
+              className={`py-2 px-2 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                accessMode === 'store_owner'
+                  ? 'bg-[#181316] text-white shadow-xs'
+                  : 'text-[#5A4D54] hover:text-[#181316]'
+              }`}
+            >
+              <Store className="w-3.5 h-3.5 text-[#F5BAC7]" />
+              <span>Dono da Loja</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleModeSwitch('super_admin')}
+              className={`py-2 px-2 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                accessMode === 'super_admin'
+                  ? 'bg-indigo-950 text-white shadow-xs'
+                  : 'text-[#5A4D54] hover:text-[#181316]'
+              }`}
+            >
+              <Shield className="w-3.5 h-3.5 text-indigo-300" />
+              <span>ADM Aplicações</span>
+            </button>
+          </div>
+        </div>
+
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="p-6 pt-4 space-y-4">
           <p className="text-xs text-[#5A4D54] leading-relaxed">
-            Área protegida para a vendedora Josy montar malas e gerenciar pedidos das clientes com privacidade.
+            {accessMode === 'super_admin' ? (
+              <>
+                Área restrita do <strong>ADM das Aplicações</strong> para gerenciar o painel <strong>Multi-Lojas</strong>, cadastrar novas lojas, configurar domínios e banco de dados.
+              </>
+            ) : (
+              <>
+                Acesso privado de <strong>{currentStore.consultantName || 'proprietário'}</strong> para gerenciar exclusivamente os produtos, promoções e malas da loja <strong>{currentStore.name}</strong>.
+              </>
+            )}
           </p>
 
           <div className="space-y-1.5">
             <label className="block text-xs font-semibold text-[#181316]">
-              Digite sua Senha / PIN de Acesso
+              {accessMode === 'super_admin'
+                ? 'Senha Master do ADM'
+                : `Senha / PIN da Loja (${currentStore.name})`}
             </label>
 
             <div className="relative">
@@ -80,7 +155,11 @@ export const SellerAuthModal: React.FC<SellerAuthModalProps> = ({
                 type={showPin ? 'text' : 'password'}
                 autoFocus
                 required
-                placeholder="Digite o PIN de acesso"
+                placeholder={
+                  accessMode === 'super_admin'
+                    ? 'Digite a senha master do ADM'
+                    : 'Digite o PIN da sua loja'
+                }
                 value={pinInput}
                 onChange={(e) => {
                   setPinInput(e.target.value);
@@ -118,10 +197,14 @@ export const SellerAuthModal: React.FC<SellerAuthModalProps> = ({
 
             <button
               type="submit"
-              className="flex-1 py-2.5 bg-[#181316] text-[#FAF6F7] hover:bg-[#2A2025] rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+              className={`flex-1 py-2.5 text-white rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer ${
+                accessMode === 'super_admin'
+                  ? 'bg-indigo-950 hover:bg-indigo-900'
+                  : 'bg-[#181316] hover:bg-[#2A2025]'
+              }`}
             >
               <ShieldCheck className="w-3.5 h-3.5 text-[#F5BAC7]" />
-              <span>Acessar Painel</span>
+              <span>{accessMode === 'super_admin' ? 'Entrar como ADM' : 'Acessar Loja'}</span>
             </button>
           </div>
         </form>

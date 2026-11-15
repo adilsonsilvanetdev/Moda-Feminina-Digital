@@ -14,7 +14,7 @@ import { FloatingWhatsAppButton } from './components/FloatingWhatsAppButton';
 import { SellerAuthModal } from './components/SellerAuthModal';
 import { WhatsAppIcon } from './components/WhatsAppIcon';
 
-import { Product, MalaItem, MalaOrder, SpecialDatePromotion } from './types';
+import { Product, MalaItem, MalaOrder, SpecialDatePromotion, PanelAuthRole } from './types';
 import { SAMPLE_PRODUCTS, MAX_MALA_ITEMS } from './data/products';
 import { 
   getStoredProducts, 
@@ -76,13 +76,32 @@ function AppContent() {
   const [storeEditProduct, setStoreEditProduct] = useState<Product | null>(null);
   const [isStoreEditModalOpen, setIsStoreEditModalOpen] = useState(false);
 
-  // Seller Authentication & Security (PIN/Senha)
-  const [isSellerAuthenticated, setIsSellerAuthenticated] = useState<boolean>(() => {
-    return sessionStorage.getItem('jb_seller_auth') === 'true';
+  // Seller & Master Admin Authentication (Escopo por loja + ADM das Aplicações)
+  const [masterAdminPin, setMasterAdminPin] = useState<string>(() => {
+    return localStorage.getItem('jb_master_admin_pin') || 'adm2026';
   });
-  const [sellerPin, setSellerPin] = useState<string>(() => {
-    return localStorage.getItem('jb_seller_pin') || 'josy2026';
+  const [authState, setAuthState] = useState<{ role: PanelAuthRole; storeId: string | null }>(() => {
+    const savedRole = sessionStorage.getItem('jb_auth_role') as PanelAuthRole | null;
+    const savedStoreId = sessionStorage.getItem('jb_auth_store_id');
+    if (savedRole === 'super_admin') {
+      return { role: 'super_admin', storeId: null };
+    }
+    if (savedRole === 'store_owner' && savedStoreId) {
+      return { role: 'store_owner', storeId: savedStoreId };
+    }
+    return { role: 'none', storeId: null };
   });
+
+  const isSuperAdmin = authState.role === 'super_admin';
+  const isStoreOwnerAuthenticated =
+    authState.role === 'store_owner' && authState.storeId === currentStore.id;
+  const isSellerAuthenticated = isSuperAdmin || isStoreOwnerAuthenticated;
+  const effectiveAuthRole: PanelAuthRole = isSuperAdmin
+    ? 'super_admin'
+    : isStoreOwnerAuthenticated
+    ? 'store_owner'
+    : 'none';
+
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 
   // Mala State
@@ -206,15 +225,29 @@ function AppContent() {
     }
   };
 
-  const handleSellerAuthenticated = () => {
-    setIsSellerAuthenticated(true);
-    sessionStorage.setItem('jb_seller_auth', 'true');
+  const handleSellerAuthenticated = (role: 'store_owner' | 'super_admin') => {
+    if (role === 'super_admin') {
+      setAuthState({ role: 'super_admin', storeId: null });
+      sessionStorage.setItem('jb_auth_role', 'super_admin');
+      sessionStorage.removeItem('jb_auth_store_id');
+    } else {
+      setAuthState({ role: 'store_owner', storeId: currentStore.id });
+      sessionStorage.setItem('jb_auth_role', 'store_owner');
+      sessionStorage.setItem('jb_auth_store_id', currentStore.id);
+    }
     setIsAuthModalOpen(false);
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
     setActiveView('dashboard');
   };
+
+  // Se o usuário mudar para outra loja na URL sem estar autenticado nela, bloqueia o painel
+  useEffect(() => {
+    if (activeView === 'dashboard' && !isSellerAuthenticated) {
+      setActiveView('store');
+    }
+  }, [activeView, isSellerAuthenticated]);
 
   // Ao alternar para a área da vendedora, garante que a página esteja no topo absoluto
   useEffect(() => {
@@ -226,17 +259,22 @@ function AppContent() {
   }, [activeView]);
 
   const handleLogoutSeller = () => {
-    setIsSellerAuthenticated(false);
+    setAuthState({ role: 'none', storeId: null });
+    sessionStorage.removeItem('jb_auth_role');
+    sessionStorage.removeItem('jb_auth_store_id');
     sessionStorage.removeItem('jb_seller_auth');
     setActiveView('store');
   };
 
   const handleUpdatePin = (newPin: string) => {
-    setSellerPin(newPin);
-    localStorage.setItem('jb_seller_pin', newPin);
     if (currentStore) {
       saveStoreConfig({ ...currentStore, pin: newPin });
     }
+  };
+
+  const handleUpdateMasterAdminPin = (newPin: string) => {
+    setMasterAdminPin(newPin);
+    localStorage.setItem('jb_master_admin_pin', newPin);
   };
 
   // Add Item to Mala
@@ -807,7 +845,7 @@ function AppContent() {
           }}
           onCreateOrderByStylist={(newOrder) => setOrders((prev) => [newOrder, ...prev])}
           onLogout={handleLogoutSeller}
-          currentPin={sellerPin}
+          currentPin={currentStore.pin || 'josy2026'}
           onUpdatePin={handleUpdatePin}
           products={products}
           onUpdateProduct={handleUpdateProduct}
@@ -819,6 +857,8 @@ function AppContent() {
           onTestLiveSpecialModal={handleTestLiveSpecialModal}
           onProductsUpdatedFromCloud={handleProductsUpdatedFromCloud}
           onShowToast={showToast}
+          authRole={effectiveAuthRole}
+          onUpdateMasterAdminPin={isSuperAdmin ? handleUpdateMasterAdminPin : undefined}
         />
       ) : (
         /* Boutique Customer Storefront View */
@@ -1240,13 +1280,14 @@ function AppContent() {
         />
       )}
 
-      {/* Modal de Autenticação / Senha da Vendedora Josy */}
+      {/* Modal de Autenticação / Senha da Loja ou ADM das Aplicações */}
       {isAuthModalOpen && (
         <SellerAuthModal
           isOpen={isAuthModalOpen}
           onClose={() => setIsAuthModalOpen(false)}
           onAuthenticated={handleSellerAuthenticated}
-          currentPin={sellerPin}
+          currentPin={currentStore.pin || 'josy2026'}
+          masterAdminPin={masterAdminPin}
         />
       )}
 
