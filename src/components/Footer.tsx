@@ -220,6 +220,43 @@ export const Footer: React.FC<FooterProps> = ({ onNavigateToStore, onScrollToPro
             <span>Segurança de Dados</span>
           </div>
         </div>
+
+        {/* Crédito discreto de desenvolvimento */}
+        <div className="mt-6 pt-4 border-t border-[#231B20] flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-[11px] text-[#7D6C74]">
+          <span>Desenvolvido por</span>
+          <a
+            href="https://www.mytecnet.com.br"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="MyTech IA - www.mytecnet.com.br"
+            className="inline-flex items-center bg-black px-2 py-0.5 rounded border border-[#2A2025] hover:border-cyan-500/40 transition-colors"
+          >
+            <img
+              src="/assets/aistudio/Captura_de_tela_2026-11-29_211237_081fd7f2.png"
+              alt="MyTech IA"
+              className="h-6 w-auto object-contain"
+            />
+          </a>
+          <span className="text-[#3A2D35]" aria-hidden="true">|</span>
+          <a
+            href="https://www.instagram.com/mytech.ia/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-[#9A8890] hover:text-[#F5BAC7] transition-colors"
+          >
+            <InstagramIcon className="w-3.5 h-3.5" />
+            <span>@mytech.ia</span>
+          </a>
+          <span className="text-[#3A2D35]" aria-hidden="true">|</span>
+          <a
+            href="https://www.mytecnet.com.br"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[#9A8890] hover:text-[#F5BAC7] transition-colors"
+          >
+            www.mytecnet.com.br
+          </a>
+        </div>
       </div>
     </footer>
   );

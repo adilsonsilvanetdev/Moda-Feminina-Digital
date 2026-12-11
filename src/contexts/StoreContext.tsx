@@ -34,10 +34,11 @@ interface StoreContextType {
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
 /**
- * Função segura e à prova de falhas para detectar a loja inicial
+ * Detecta loja explicitamente por parâmetros de URL (?loja=, ?dominio=) ou hostname/domínio próprio.
+ * Retorna null se nenhum critério explícito corresponder.
  */
-function resolveInitialStoreSlug(availableStores: StoreConfig[]): string {
-  if (typeof window === 'undefined') return DEFAULT_STORE_SLUG;
+function resolveExplicitStoreSlugFromLocation(availableStores: StoreConfig[]): string | null {
+  if (typeof window === 'undefined') return null;
 
   try {
     // 1. Verificação por parâmetro de URL (?loja=... ou ?store=... ou ?dominio=...)
@@ -121,7 +122,17 @@ function resolveInitialStoreSlug(availableStores: StoreConfig[]): string {
     console.warn('Detecção de loja via URL/Hostname em modo fallback:', err);
   }
 
-  // 3. Fallback seguro
+  return null;
+}
+
+/**
+ * Função segura e à prova de falhas para detectar a loja inicial
+ */
+function resolveInitialStoreSlug(availableStores: StoreConfig[]): string {
+  const explicitMatch = resolveExplicitStoreSlugFromLocation(availableStores);
+  if (explicitMatch) {
+    return explicitMatch;
+  }
   return getStoredCurrentStoreSlug() || DEFAULT_STORE_SLUG;
 }
 
@@ -167,6 +178,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }));
           saveStoredStores(sanitized);
           setStores(sanitized);
+
+          const matchedSlug = resolveExplicitStoreSlugFromLocation(sanitized);
+          if (matchedSlug) {
+            setCurrentStoreSlug(matchedSlug);
+          }
         } else if (cloudStores && cloudStores.length === 0) {
           // Tabela existe e está vazia -> popula com as lojas iniciais
           const localStores = getStoredStores();
