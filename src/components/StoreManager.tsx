@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { 
   Store, 
   Copy, 
@@ -16,11 +16,15 @@ import {
   Globe, 
   Sliders, 
   AlertCircle,
-  RotateCcw 
+  RotateCcw,
+  Upload,
+  Image as ImageIcon,
+  X
 } from 'lucide-react';
 import { useStore } from '../contexts/StoreContext';
 import { StoreConfig } from '../types';
 import { DEFAULT_STORE_ID, DEFAULT_STORE_PIN } from '../data/defaultStores';
+import { compressLogoFile } from '../utils/productStorage';
 
 interface StoreManagerProps {
   onShowToast?: (message: string) => void;
@@ -48,6 +52,10 @@ export const StoreManager: React.FC<StoreManagerProps> = ({
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmResetPinId, setConfirmResetPinId] = useState<string | null>(null);
+  const [isUploadingLogo, setIsUploadingLogo] = useState<'edit' | 'new' | null>(null);
+  const [logoUploadError, setLogoUploadError] = useState<string | null>(null);
+  const editLogoInputRef = useRef<HTMLInputElement>(null);
+  const newLogoInputRef = useRef<HTMLInputElement>(null);
 
   // Form state for editing current store
   const [editForm, setEditForm] = useState<StoreConfig>({ ...currentStore });
@@ -76,6 +84,7 @@ export const StoreManager: React.FC<StoreManagerProps> = ({
     maxMalaItems: 15,
     customDomain: '',
     subdomain: '',
+    logoUrl: '',
   });
 
   const currentStoreUrl = getStoreShareUrl();
@@ -135,9 +144,46 @@ export const StoreManager: React.FC<StoreManagerProps> = ({
       maxMalaItems: 15,
       customDomain: '',
       subdomain: '',
+      logoUrl: '',
     });
     switchStore(created.slug);
     if (onShowToast) onShowToast(`Loja "${created.name}" cadastrada com senha padrão (${DEFAULT_STORE_PIN})!`);
+  };
+
+  const handleLogoUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    target: 'edit' | 'new'
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setLogoUploadError('Selecione um arquivo de imagem válido (JPG, PNG, WEBP, SVG ou GIF).');
+      return;
+    }
+
+    try {
+      setIsUploadingLogo(target);
+      setLogoUploadError(null);
+      const processedLogo = await compressLogoFile(file, 600, 240);
+      if (target === 'edit') {
+        setEditForm((prev) => ({ ...prev, logoUrl: processedLogo }));
+      } else {
+        setNewStoreForm((prev) => ({ ...prev, logoUrl: processedLogo }));
+      }
+      if (onShowToast) onShowToast('Logomarca carregada! Clique em salvar para aplicar.');
+    } catch (err) {
+      console.error(err);
+      setLogoUploadError('Não foi possível processar esta imagem. Tente outro arquivo JPG, PNG ou SVG.');
+    } finally {
+      setIsUploadingLogo(null);
+      if (target === 'edit' && editLogoInputRef.current) {
+        editLogoInputRef.current.value = '';
+      }
+      if (target === 'new' && newLogoInputRef.current) {
+        newLogoInputRef.current.value = '';
+      }
+    }
   };
 
   return (
@@ -227,9 +273,19 @@ export const StoreManager: React.FC<StoreManagerProps> = ({
       <div className="bg-white rounded-2xl border border-[#F0D5DD] p-5 sm:p-6 shadow-xs space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#F2DEE4]">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#181316] to-[#3A2D35] flex items-center justify-center text-white font-editorial text-xl font-bold border border-[#F2BAC7]/40 shadow-xs shrink-0">
-              {currentStore.name.charAt(0)}
-            </div>
+            {currentStore.logoUrl ? (
+              <div className="w-12 h-12 rounded-xl bg-white border border-[#F0D5DD] flex items-center justify-center p-1 shadow-xs shrink-0 overflow-hidden">
+                <img
+                  src={currentStore.logoUrl}
+                  alt={`Logo ${currentStore.name}`}
+                  className="max-w-full max-h-full object-contain"
+                />
+              </div>
+            ) : (
+              <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#181316] to-[#3A2D35] flex items-center justify-center text-white font-editorial text-xl font-bold border border-[#F2BAC7]/40 shadow-xs shrink-0">
+                {currentStore.name.charAt(0)}
+              </div>
+            )}
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="font-editorial text-xl font-bold text-[#181316]">
@@ -489,6 +545,81 @@ export const StoreManager: React.FC<StoreManagerProps> = ({
                   Ao configurar, qualquer cliente que acessar esse domínio cairá direto nesta loja sem precisar de parâmetros na URL!
                 </span>
               </div>
+
+              {/* Campo para alterar Logomarca da Loja */}
+              <div className="sm:col-span-2 md:col-span-3 bg-[#FAF6F7] border border-[#F0D5DD] rounded-xl p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-[#181316] font-bold flex items-center gap-1.5">
+                    <ImageIcon className="w-4 h-4 text-[#B84E67]" />
+                    <span>Logomarca da Loja (JPG, PNG, WEBP, SVG)</span>
+                  </label>
+                  {editForm.logoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setEditForm({ ...editForm, logoUrl: '' })}
+                      className="text-[11px] font-semibold text-red-600 hover:text-red-800 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Remover Logomarca</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                  <div className="w-28 h-16 rounded-xl bg-white border border-[#F0D5DD] flex items-center justify-center p-1.5 shrink-0 overflow-hidden">
+                    {editForm.logoUrl ? (
+                      <img
+                        src={editForm.logoUrl}
+                        alt={`Prévia logo ${editForm.name}`}
+                        className="max-w-full max-h-full object-contain"
+                      />
+                    ) : (
+                      <span className="text-[10px] text-[#A6939B] text-center leading-tight">
+                        Padrão do sistema
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        ref={editLogoInputRef}
+                        type="file"
+                        accept="image/jpeg,image/jpg,image/png,image/webp,image/svg+xml,image/gif,image/*"
+                        onChange={(e) => handleLogoUpload(e, 'edit')}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => editLogoInputRef.current?.click()}
+                        disabled={isUploadingLogo === 'edit'}
+                        className="px-3.5 py-2 bg-[#181316] text-white hover:bg-[#2A2025] rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shadow-2xs"
+                      >
+                        <Upload className="w-3.5 h-3.5 text-[#F5BAC7]" />
+                        <span>{isUploadingLogo === 'edit' ? 'Processando...' : 'Escolher Arquivo (JPG, PNG...)'}</span>
+                      </button>
+
+                      <input
+                        type="text"
+                        value={editForm.logoUrl?.startsWith('data:') ? '' : (editForm.logoUrl || '')}
+                        onChange={(e) => setEditForm({ ...editForm, logoUrl: e.target.value.trim() })}
+                        placeholder={editForm.logoUrl?.startsWith('data:') ? 'Imagem enviada do aparelho (ou cole outro link)' : 'Ou cole o link (URL) da logomarca'}
+                        className="flex-1 min-w-[200px] p-2 border border-[#F0D5DD] rounded-lg focus:border-[#B84E67] focus:outline-none bg-white text-xs"
+                      />
+                    </div>
+                    <p className="text-[10px] text-[#7A6B73]">
+                      Formatos aceitos: JPG, JPEG, PNG (com fundo transparente), WEBP e SVG. Exibida no topo e rodapé da loja.
+                    </p>
+                  </div>
+                </div>
+
+                {logoUploadError && (
+                  <div className="text-[11px] text-red-700 bg-red-50 border border-red-200 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{logoUploadError}</span>
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="flex items-center justify-end gap-2.5 pt-2">
@@ -542,11 +673,21 @@ export const StoreManager: React.FC<StoreManagerProps> = ({
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-start gap-3">
-                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-sm font-editorial font-bold shrink-0 ${
-                      isCurrent ? 'bg-[#181316] text-[#F5BAC7]' : 'bg-stone-100 text-stone-700'
-                    }`}>
-                      {st.name.charAt(0)}
-                    </div>
+                    {st.logoUrl ? (
+                      <div className="w-10 h-10 rounded-lg bg-white border border-[#F0D5DD] flex items-center justify-center p-1 shrink-0 overflow-hidden">
+                        <img
+                          src={st.logoUrl}
+                          alt={`Logo ${st.name}`}
+                          className="max-w-full max-h-full object-contain"
+                        />
+                      </div>
+                    ) : (
+                      <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-sm font-editorial font-bold shrink-0 ${
+                        isCurrent ? 'bg-[#181316] text-[#F5BAC7]' : 'bg-stone-100 text-stone-700'
+                      }`}>
+                        {st.name.charAt(0)}
+                      </div>
+                    )}
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="font-editorial text-base font-bold text-[#181316]">
@@ -864,6 +1005,74 @@ export const StoreManager: React.FC<StoreManagerProps> = ({
                 <span className="text-[10px] text-[#7A6B73] mt-0.5 block">
                   Se o cliente já tiver um domínio registrado (ex: Registro.br, GoDaddy, Hostinger), basta apontar o domínio dele para este servidor. O sistema reconhecerá automaticamente!
                 </span>
+              </div>
+
+              {/* Campo para enviar Logomarca da Nova Loja */}
+              <div className="sm:col-span-3 bg-[#FAF6F7] border border-[#F0D5DD] rounded-xl p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-[#181316] font-bold flex items-center gap-1.5">
+                    <ImageIcon className="w-4 h-4 text-[#B84E67]" />
+                    <span>Logomarca da Loja (Opcional · JPG, PNG, WEBP, SVG)</span>
+                  </label>
+                  {newStoreForm.logoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setNewStoreForm({ ...newStoreForm, logoUrl: '' })}
+                      className="text-[11px] font-semibold text-red-600 hover:text-red-800 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Remover</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                  <div className="w-28 h-16 rounded-xl bg-white border border-[#F0D5DD] flex items-center justify-center p-1.5 shrink-0 overflow-hidden">
+                    {newStoreForm.logoUrl ? (
+                      <img
+                        src={newStoreForm.logoUrl}
+                        alt="Prévia logo nova loja"
+                        className="max-w-full max-h-full object-contain"
+                      />
+                    ) : (
+                      <span className="text-[10px] text-[#A6939B] text-center leading-tight">
+                        Sem logo (usa inicial)
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        ref={newLogoInputRef}
+                        type="file"
+                        accept="image/jpeg,image/jpg,image/png,image/webp,image/svg+xml,image/gif,image/*"
+                        onChange={(e) => handleLogoUpload(e, 'new')}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => newLogoInputRef.current?.click()}
+                        disabled={isUploadingLogo === 'new'}
+                        className="px-3.5 py-2 bg-[#181316] text-white hover:bg-[#2A2025] rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shadow-2xs"
+                      >
+                        <Upload className="w-3.5 h-3.5 text-[#F5BAC7]" />
+                        <span>{isUploadingLogo === 'new' ? 'Processando...' : 'Escolher Arquivo (JPG, PNG...)'}</span>
+                      </button>
+
+                      <input
+                        type="text"
+                        value={newStoreForm.logoUrl?.startsWith('data:') ? '' : (newStoreForm.logoUrl || '')}
+                        onChange={(e) => setNewStoreForm({ ...newStoreForm, logoUrl: e.target.value.trim() })}
+                        placeholder={newStoreForm.logoUrl?.startsWith('data:') ? 'Imagem enviada do aparelho (ou cole outro link)' : 'Ou cole o link (URL) da logomarca'}
+                        className="flex-1 min-w-[200px] p-2 border border-[#F0D5DD] rounded-lg focus:border-[#B84E67] focus:outline-none bg-white text-xs"
+                      />
+                    </div>
+                    <p className="text-[10px] text-[#7A6B73]">
+                      Formatos aceitos: JPG, JPEG, PNG, WEBP, SVG e GIF. Você também pode enviar ou trocar depois em Editar Dados da Loja.
+                    </p>
+                  </div>
+                </div>
               </div>
             </div>
 

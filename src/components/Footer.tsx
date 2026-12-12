@@ -49,7 +49,18 @@ export const Footer: React.FC<FooterProps> = ({ onNavigateToStore, onScrollToPro
           <div className="space-y-4 min-w-0">
             {/* Logo com tamanho reduzido para não sobrepor outras colunas */}
             <div className="overflow-hidden">
-              {isDefaultStore ? (
+              {currentStore.logoUrl ? (
+                <div className="flex items-center gap-2.5">
+                  <img
+                    src={currentStore.logoUrl}
+                    alt={`Logomarca ${storeName}`}
+                    className="h-9 sm:h-11 w-auto max-w-[150px] object-contain rounded-lg shrink-0"
+                  />
+                  <div className="font-editorial text-lg text-white font-bold tracking-tight truncate">
+                    {storeName}
+                  </div>
+                </div>
+              ) : isDefaultStore ? (
                 <JoBolsasLogo variant="full" size="sm" theme="dark" />
               ) : (
                 <div className="flex items-center gap-2.5">

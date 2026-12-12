@@ -141,10 +141,13 @@ CREATE TABLE IF NOT EXISTS public.stores (
   max_mala_items INTEGER DEFAULT 15,
   custom_domain TEXT,
   subdomain TEXT,
+  logo_url TEXT,
   is_default BOOLEAN DEFAULT false,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE public.stores ADD COLUMN IF NOT EXISTS logo_url TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_stores_slug ON public.stores (slug);
 CREATE INDEX IF NOT EXISTS idx_stores_custom_domain ON public.stores (custom_domain);

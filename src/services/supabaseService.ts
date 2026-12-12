@@ -518,6 +518,7 @@ export function mapRowToStore(row: any): StoreConfig {
     maxMalaItems: row.max_mala_items ? Number(row.max_mala_items) : 15,
     customDomain: row.custom_domain ? String(row.custom_domain) : undefined,
     subdomain: row.subdomain ? String(row.subdomain) : undefined,
+    logoUrl: row.logo_url ? String(row.logo_url) : undefined,
     isDefault: Boolean(row.is_default),
   };
 }
@@ -547,6 +548,7 @@ export function mapStoreToRow(store: StoreConfig) {
     max_mala_items: store.maxMalaItems ?? 15,
     custom_domain: store.customDomain ?? null,
     subdomain: store.subdomain ?? null,
+    logo_url: store.logoUrl ?? null,
     is_default: Boolean(store.isDefault),
     updated_at: new Date().toISOString(),
   };
@@ -578,18 +580,26 @@ export async function fetchStoresFromSupabase(): Promise<StoreConfig[] | null> {
 }
 
 /**
- * Insere ou atualiza uma loja (incluindo senha e status de primeiro acesso) no Supabase
+ * Insere ou atualiza uma loja (incluindo senha, logo e status de primeiro acesso) no Supabase
  */
 export async function upsertStoreInSupabase(store: StoreConfig): Promise<boolean> {
   const client = getSupabaseClient();
   if (!client) return false;
 
   try {
+    const row = mapStoreToRow(store);
     const { error } = await client
       .from('stores')
-      .upsert(mapStoreToRow(store), { onConflict: 'id' });
+      .upsert(row, { onConflict: 'id' });
 
     if (error) {
+      if (error.message?.includes('logo_url')) {
+        const { logo_url: _ignored, ...rowWithoutLogo } = row;
+        const retry = await client
+          .from('stores')
+          .upsert(rowWithoutLogo, { onConflict: 'id' });
+        if (!retry.error) return true;
+      }
       console.warn('Erro ao salvar loja no Supabase:', error.message);
       return false;
     }
@@ -613,6 +623,13 @@ export async function bulkUpsertStoresToSupabase(stores: StoreConfig[]): Promise
       .upsert(rows, { onConflict: 'id' });
 
     if (error) {
+      if (error.message?.includes('logo_url')) {
+        const rowsWithoutLogo = rows.map(({ logo_url: _ignored, ...rest }) => rest);
+        const retry = await client
+          .from('stores')
+          .upsert(rowsWithoutLogo, { onConflict: 'id' });
+        if (!retry.error) return true;
+      }
       console.warn('Erro ao sincronizar lojas no Supabase:', error.message);
       return false;
     }

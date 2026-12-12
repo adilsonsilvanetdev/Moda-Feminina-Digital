@@ -285,3 +285,60 @@ export function compressImageFile(file: File, maxWidth = 1200, maxHeight = 1200,
     reader.readAsDataURL(file);
   });
 }
+
+/**
+ * Otimiza arquivo de logomarca da loja (JPG, PNG, WEBP, SVG, GIF) preservando transparência quando aplicável.
+ */
+export function compressLogoFile(file: File, maxWidth = 600, maxHeight = 240): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = (readerEvent) => {
+      const rawResult = readerEvent.target?.result as string;
+      if (!rawResult) {
+        reject(new Error('Falha ao ler arquivo de imagem.'));
+        return;
+      }
+
+      // Mantém SVG vetorial diretamente se estiver em tamanho razoável
+      if (file.type === 'image/svg+xml' && rawResult.length < 300_000) {
+        resolve(rawResult);
+        return;
+      }
+
+      const img = new Image();
+      img.onerror = reject;
+      img.onload = () => {
+        let width = img.width;
+        let height = img.height;
+
+        if (width > maxWidth || height > maxHeight) {
+          const ratio = Math.min(maxWidth / width, maxHeight / height);
+          width = Math.max(1, Math.round(width * ratio));
+          height = Math.max(1, Math.round(height * ratio));
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(rawResult);
+          return;
+        }
+
+        ctx.clearRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+
+        const isJpeg = file.type === 'image/jpeg' || file.type === 'image/jpg';
+        const outputUrl = isJpeg
+          ? canvas.toDataURL('image/jpeg', 0.9)
+          : canvas.toDataURL('image/png');
+        resolve(outputUrl);
+      };
+      img.src = rawResult;
+    };
+    reader.readAsDataURL(file);
+  });
+}

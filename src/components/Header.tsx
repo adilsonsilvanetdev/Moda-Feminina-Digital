@@ -77,7 +77,23 @@ export const Header: React.FC<HeaderProps> = ({
             className="text-left group cursor-pointer flex items-center"
             aria-label={`Ir para página inicial ${currentStore.name}`}
           >
-            {isDefaultStore ? (
+            {currentStore.logoUrl ? (
+              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                <img
+                  src={currentStore.logoUrl}
+                  alt={`Logomarca ${currentStore.name}`}
+                  className="h-10 sm:h-12 md:h-14 w-auto max-w-[160px] sm:max-w-[210px] object-contain rounded-lg shrink-0"
+                />
+                <div className="leading-tight min-w-0">
+                  <div className="font-editorial text-base sm:text-lg font-bold text-[#181316] tracking-tight group-hover:text-[#B84E67] transition-colors truncate">
+                    {currentStore.name}
+                  </div>
+                  <div className="text-[10px] uppercase tracking-widest text-[#B84E67] font-semibold truncate">
+                    {currentStore.city || 'Provador Digital'}
+                  </div>
+                </div>
+              </div>
+            ) : isDefaultStore ? (
               <JoBolsasLogo variant="full" size="md" />
             ) : (
               <div className="flex items-center gap-2.5">

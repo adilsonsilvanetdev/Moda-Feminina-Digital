@@ -19,6 +19,7 @@ export interface StoreConfig {
   maxMalaItems?: number; // ex: 15
   customDomain?: string; // ex: 'minhaloja.com.br' ou 'www.boutiquechic.com.br'
   subdomain?: string; // ex: 'boutiquechic' para boutiquechic.seusite.com
+  logoUrl?: string; // Logomarca personalizada da loja (JPG, PNG, WEBP, SVG ou URL)
   isDefault?: boolean;
 }
 
