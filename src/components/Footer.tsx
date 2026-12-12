@@ -229,12 +229,12 @@ export const Footer: React.FC<FooterProps> = ({ onNavigateToStore, onScrollToPro
             target="_blank"
             rel="noopener noreferrer"
             title="MyTech IA - www.mytecnet.com.br"
-            className="inline-flex items-center bg-black px-2.5 py-1 rounded-lg border border-[#2A2025] hover:border-[#F5BAC7]/60 active:border-[#B84E67] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#F5BAC7] transition-colors"
+            className="inline-flex items-center bg-black p-0.5 rounded border border-[#2A2025] hover:border-[#F5BAC7]/60 active:border-[#B84E67] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#F5BAC7] transition-colors"
           >
             <img
-              src="/assets/aistudio/Captura_de_tela_2026-11-29_211237_081fd7f2.png"
+              src="/assets/aistudio/mytech_ia_logo_cropped.png"
               alt="MyTech IA"
-              className="h-12 w-auto object-contain"
+              className="h-4 w-auto object-contain"
             />
           </a>
           <span className="text-white/40" aria-hidden="true">|</span>
