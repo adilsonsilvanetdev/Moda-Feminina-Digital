@@ -299,7 +299,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
       : `${street.trim()}${number.trim() ? `, ${number.trim()}` : ''}${complement.trim() ? ` - ${complement.trim()}` : ''}`;
 
     return {
-      id: createdSuccessOrder?.id || `JB-ML-${Math.floor(1000 + Math.random() * 9000)}`,
+      id: createdSuccessOrder?.id || `ML-${Math.floor(1000 + Math.random() * 9000)}`,
       customerName: clientName.trim() || 'Cliente Especial',
       customerPhone: clientPhone.trim() || '(11) 99999-8888',
       deliveryType,
@@ -370,7 +370,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
 
     const newOrder: MalaOrder = {
       ...draftOrder,
-      id: `JB-ML-${Math.floor(1000 + Math.random() * 9000)}`,
+      id: `ML-${Math.floor(1000 + Math.random() * 9000)}`,
       createdAt: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
     };
 

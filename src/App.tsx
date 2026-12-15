@@ -140,7 +140,7 @@ function AppContent() {
     }
     return [
     {
-      id: 'JB-ML-7842',
+      id: 'ML-7842',
       customerName: 'Mariana de Albuquerque',
       customerPhone: '(11) 98123-4567',
       deliveryType: 'delivery',
@@ -179,7 +179,7 @@ function AppContent() {
       ],
     },
     {
-      id: 'JB-ML-6291',
+      id: 'ML-6291',
       customerName: 'Beatriz Fontes',
       customerPhone: '(14) 99876-5432',
       deliveryType: 'pickup',

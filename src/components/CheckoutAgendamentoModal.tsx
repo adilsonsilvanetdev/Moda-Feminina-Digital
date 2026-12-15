@@ -94,7 +94,7 @@ export const CheckoutAgendamentoModal: React.FC<CheckoutAgendamentoModalProps> =
       return;
     }
 
-    const orderId = `JB-ML-${Math.floor(1000 + Math.random() * 9000)}`;
+    const orderId = `ML-${Math.floor(1000 + Math.random() * 9000)}`;
 
     const isPickup = deliveryType === 'pickup' || !formData.street.trim();
     const storeAddress = currentStore.address || 'Endereço da loja física';
