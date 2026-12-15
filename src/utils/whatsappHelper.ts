@@ -145,7 +145,7 @@ export function getClientOrderPlainText(
     `💰 *Total Consignado:* R$ ${totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
     `ℹ️ *Lembrete:* Você tem ${trialHours}h para provar no seu espelho com tranquilidade e só acerta o que decidir ficar!`,
     ``,
-    `Qualquer dúvida estou à sua disposição por aqui! Um beijo, ${consultantName} 🤍`,
+    `Qualquer dúvida estou à sua disposição por aqui!`,
   ].join('\n');
 }
 
@@ -299,7 +299,7 @@ export function getStylistOrderPlainText(
     `💰 *Total Consignado:* R$ ${totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
     `ℹ️ *Lembrete:* Você tem ${trialHours} horas para provar com seus sapatos e espelho com total calma. Você só paga o que amar!`,
     ``,
-    `Me confirme se está tudo certinho por aqui! Um beijo, ${consultantName} 🤍`,
+    `Me confirme se está tudo certinho por aqui!`,
   ].join('\n');
 }
 
