@@ -78,6 +78,7 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Sincroniza o estado do formulário sempre que o produto selecionado mudar
@@ -127,6 +128,7 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
       setDimensionsCm('38cm x 28cm x 14cm');
       setInStock(true);
     }
+    setIsConfirmingDelete(false);
   }, [product, isOpen]);
 
   if (!isOpen) return null;
@@ -767,20 +769,38 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
                 </button>
               )}
               {onDeleteProduct && !isNew && product && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const targetName = product.name || name || 'esta peça';
-                    if (window.confirm(`Tem certeza de que deseja excluir permanentemente "${targetName}" do catálogo?\n\nApenas esta peça escolhida será removida e a página será atualizada.`)) {
-                      onDeleteProduct(product.id);
-                      onClose();
-                    }
-                  }}
-                  className="text-xs text-red-600 hover:text-red-800 font-medium flex items-center gap-1.5 cursor-pointer underline mt-1.5 py-1"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Excluir apenas este produto ({product.name}) do catálogo</span>
-                </button>
+                isConfirmingDelete ? (
+                  <div className="flex items-center gap-2 mt-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onDeleteProduct(product.id);
+                        setIsConfirmingDelete(false);
+                        onClose();
+                      }}
+                      className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Confirmar Exclusão</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsConfirmingDelete(false)}
+                      className="px-2.5 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setIsConfirmingDelete(true)}
+                    className="text-xs text-red-600 hover:text-red-800 font-medium flex items-center gap-1.5 cursor-pointer underline mt-1.5 py-1"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Excluir apenas este produto ({product.name}) do catálogo</span>
+                  </button>
+                )
               )}
             </div>
 

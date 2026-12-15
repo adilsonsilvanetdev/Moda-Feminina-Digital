@@ -24,6 +24,7 @@ import {
   updateStoredProduct, 
   addStoredProduct, 
   deleteStoredProduct, 
+  getDeletedProductIds,
   resetStoredProducts 
 } from './utils/productStorage';
 import { 
@@ -642,11 +643,13 @@ function AppContent() {
     const initCloud = async () => {
       if (isSupabaseConfigured()) {
         try {
-          // 1. Produtos
+          // 1. Produtos (aceita lista vazia caso todos os produtos tenham sido excluídos)
           const cloudProducts = await fetchProductsFromSupabase();
-          if (cloudProducts && cloudProducts.length > 0) {
-            saveCloudProducts(cloudProducts);
-            setProducts(cloudProducts);
+          if (cloudProducts !== null) {
+            const deletedIds = getDeletedProductIds();
+            const filtered = cloudProducts.filter((p) => !deletedIds.has(String(p.id).trim()));
+            saveCloudProducts(filtered);
+            setProducts(filtered);
           }
 
           // 2. Pedidos
@@ -683,9 +686,11 @@ function AppContent() {
     if (isSupabaseConfigured()) {
       unsubProducts = subscribeToProductsRealtime(() => {
         fetchProductsFromSupabase().then((latest) => {
-          if (latest && latest.length > 0) {
-            saveCloudProducts(latest);
-            setProducts(latest);
+          if (latest !== null) {
+            const deletedIds = getDeletedProductIds();
+            const filtered = latest.filter((p) => !deletedIds.has(String(p.id).trim()));
+            saveCloudProducts(filtered);
+            setProducts(filtered);
           }
         });
       });

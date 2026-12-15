@@ -73,31 +73,10 @@ function deduplicateProducts(list: Product[], deletedIds: Set<string>): Product[
  */
 export function saveCloudProducts(products: Product[]): void {
   try {
-    // 1. Remove os IDs dos produtos da nuvem da lista local de excluídos
     const deleted = getDeletedProductIds();
-    let changed = false;
-    for (const p of products) {
-      if (p && p.id && deleted.has(String(p.id).trim())) {
-        deleted.delete(String(p.id).trim());
-        changed = true;
-      }
-    }
-    if (changed) {
-      localStorage.setItem(DELETED_PRODUCTS_STORAGE_KEY, JSON.stringify(Array.from(deleted)));
-    }
+    const clean = deduplicateProducts(products, deleted);
 
-    // 2. Desduplica estritamente por ID sem aplicar deletedIds
-    const seen = new Set<string>();
-    const clean: Product[] = [];
-    for (const item of products) {
-      if (!item || !item.id) continue;
-      const cleanId = String(item.id).trim();
-      if (seen.has(cleanId)) continue;
-      seen.add(cleanId);
-      clean.push(item);
-    }
-
-    // 3. Persiste no storage local e dispara o evento global
+    // Persiste no storage local e dispara o evento global
     localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(clean));
     localStorage.setItem(PRODUCTS_STORAGE_VERSION_KEY, CURRENT_PRODUCTS_VERSION);
     window.dispatchEvent(new CustomEvent('jb_products_updated', { detail: clean }));
@@ -112,9 +91,7 @@ export function saveCloudProducts(products: Product[]): void {
  */
 export function getStoredProducts(): Product[] {
   try {
-    const isCloudActive = isSupabaseConfigured();
-    // Se o Supabase estiver ativo, os IDs excluídos locais antigos não devem censurar o catálogo da nuvem
-    const deletedIds = isCloudActive ? new Set<string>() : getDeletedProductIds();
+    const deletedIds = getDeletedProductIds();
     const version = localStorage.getItem(PRODUCTS_STORAGE_VERSION_KEY);
     const raw = localStorage.getItem(PRODUCTS_STORAGE_KEY);
 
@@ -140,9 +117,6 @@ export function getStoredProducts(): Product[] {
 
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
-      if (isCloudActive && parsed.length < 5) {
-        return SAMPLE_PRODUCTS;
-      }
       const cleanList = deduplicateProducts(parsed, deletedIds);
       return cleanList;
     }
@@ -150,7 +124,7 @@ export function getStoredProducts(): Product[] {
     return deduplicateProducts(SAMPLE_PRODUCTS, deletedIds);
   } catch (err) {
     console.error('Erro ao ler produtos do localStorage:', err);
-    return SAMPLE_PRODUCTS;
+    return [];
   }
 }
 

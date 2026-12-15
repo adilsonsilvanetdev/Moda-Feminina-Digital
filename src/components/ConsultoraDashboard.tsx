@@ -1976,6 +1976,8 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
             }
             setIsEditModalOpen(false);
             setEditingProduct(null);
+            setProductToDelete(null);
+            setActiveTab('products');
           }}
         />
       )}
@@ -2210,6 +2212,9 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                     onDeleteProduct(productToDelete.id);
                   }
                   setProductToDelete(null);
+                  setIsEditModalOpen(false);
+                  setEditingProduct(null);
+                  setActiveTab('products');
                 }}
                 className="flex-1 py-2.5 px-4 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
               >
