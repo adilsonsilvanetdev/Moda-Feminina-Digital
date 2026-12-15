@@ -161,25 +161,8 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
     'Preparei esta seleção de bolsas e peças exclusivas pensando em você! Você tem 48 horas para provar com seus sapatos e espelho no conforto de casa. Qualquer dúvida estou à disposição no WhatsApp!'
   );
 
-  // Selected items in Josy's bag
-  const [selectedItems, setSelectedItems] = useState<MalaItem[]>([
-    {
-      product: SAMPLE_PRODUCTS[0],
-      selectedSize: SAMPLE_PRODUCTS[0].sizes[0] || 'M',
-      requestSecondarySize: true,
-      secondarySize: SAMPLE_PRODUCTS[0].sizes[1] || 'G',
-    },
-    {
-      product: SAMPLE_PRODUCTS[1],
-      selectedSize: SAMPLE_PRODUCTS[1].sizes[0] || 'P',
-      requestSecondarySize: false,
-    },
-    {
-      product: SAMPLE_PRODUCTS[8], // Bolsa/Saia
-      selectedSize: SAMPLE_PRODUCTS[8].sizes[0] || '38',
-      requestSecondarySize: false,
-    },
-  ]);
+  // Selected items in the stylist's bag (starts empty, no fictional products)
+  const [selectedItems, setSelectedItems] = useState<MalaItem[]>([]);
 
   // Catalog filtering inside seller's product picker
   const [catalogCategory, setCatalogCategory] = useState<string>('Todas');
@@ -1447,6 +1430,24 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
               </div>
 
               <div className="space-y-3">
+                {orders.length === 0 && (
+                  <div className="bg-white rounded-xl border border-dashed border-stone-300 p-6 text-center space-y-3">
+                    <p className="text-sm font-medium text-stone-700">
+                      Nenhum pedido na Mala Digital.
+                    </p>
+                    <p className="text-xs text-stone-500">
+                      Os novos pedidos feitos pela loja ou montados no painel aparecerão aqui.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('create')}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#B84E67] hover:bg-[#9E3E54] text-white text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Montar Nova Mala</span>
+                    </button>
+                  </div>
+                )}
                 {orders.map((order) => {
                   const isSelected = order.id === selectedOrderId;
                   const statusMeta = statusLabels[order.status] || { label: order.status, color: 'bg-stone-100 text-stone-700' };

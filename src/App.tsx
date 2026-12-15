@@ -134,89 +134,23 @@ function AppContent() {
   // Feedback Toast
   const [addedToastMessage, setAddedToastMessage] = useState<string | null>(null);
 
-  // Demo Orders for the Consultora Dashboard (Com suporte a persistência local)
+  // Pedidos reais da Mala Digital (sem pedidos fictícios iniciais)
   const [orders, setOrders] = useState<MalaOrder[]>(() => {
     const saved = localStorage.getItem('jobolsas_orders');
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) {
+          const demoIds = new Set(['ML-7842', 'ML-6291']);
+          const cleaned = parsed.filter((o: MalaOrder) => o && !demoIds.has(String(o.id)));
+          if (cleaned.length !== parsed.length) {
+            localStorage.setItem('jobolsas_orders', JSON.stringify(cleaned));
+          }
+          return cleaned;
+        }
       } catch {}
     }
-    return [
-    {
-      id: 'ML-7842',
-      customerName: 'Mariana de Albuquerque',
-      customerPhone: '(11) 98123-4567',
-      deliveryType: 'delivery',
-      address: 'Alameda Lorena, 1420 - Apto 91',
-      neighborhood: 'Altos da Cidade',
-      city: 'Bauru - SP',
-      scheduledDate: '2026-10-04',
-      scheduledTimeSlot: 'Manhã (09h às 13h)',
-      curationMode: 'stylist',
-      stylistNote: 'Mariana solicitou mala com opções de bolsas estruturadas e looks para reuniões e jantar. Selecionei blazer de linho areia, bolsa caramelo e vestido terracota.',
-      status: 'em_separacao',
-      createdAt: 'Hoje às 10:15',
-      items: [
-        {
-          product: SAMPLE_PRODUCTS[0], // Blazer Linho
-          selectedSize: 'M',
-          requestSecondarySize: true,
-          secondarySize: 'G',
-        },
-        {
-          product: SAMPLE_PRODUCTS[3], // Pantalona Crepe
-          selectedSize: '40',
-          requestSecondarySize: true,
-          secondarySize: '42',
-        },
-        {
-          product: SAMPLE_PRODUCTS[7], // Blusa Ombro Só Noir
-          selectedSize: 'M',
-          requestSecondarySize: false,
-        },
-        {
-          product: SAMPLE_PRODUCTS[2], // Camisa Seda Champanhe
-          selectedSize: 'M',
-          requestSecondarySize: false,
-        },
-      ],
-    },
-    {
-      id: 'ML-6291',
-      customerName: 'Beatriz Fontes',
-      customerPhone: '(14) 99876-5432',
-      deliveryType: 'pickup',
-      address: 'Retirada na loja física (Rua: Dr José Ranieri N 5-28, Bauru - SP)',
-      neighborhood: 'Loja Física',
-      city: 'Bauru - SP',
-      scheduledDate: '2026-10-03',
-      scheduledTimeSlot: 'Tarde (14h às 18h)',
-      curationMode: 'self',
-      status: 'em_provador_48h',
-      createdAt: 'Ontem às 16:30',
-      items: [
-        {
-          product: SAMPLE_PRODUCTS[1], // Vestido Acetinado Terracota
-          selectedSize: 'P',
-          requestSecondarySize: true,
-          secondarySize: 'M',
-        },
-        {
-          product: SAMPLE_PRODUCTS[4], // Conjunto Tricot
-          selectedSize: 'P',
-          requestSecondarySize: false,
-        },
-        {
-          product: SAMPLE_PRODUCTS[8], // Saia Couro Caramelo
-          selectedSize: '38',
-          requestSecondarySize: true,
-          secondarySize: '40',
-        },
-      ],
-    },
-  ];
+    return [];
   });
 
   // Handle Opening Seller Area (Protected by Password/PIN)
