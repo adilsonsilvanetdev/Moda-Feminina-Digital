@@ -275,7 +275,7 @@ function AppContent() {
   // Navegação para a loja garantindo a categoria 'Todas' e reset de filtros conforme solicitado
   const handleNavigateToStore = (categoryTarget: string = 'Todas') => {
     if (activeView !== 'store') {
-      setActiveView('store');
+      handleLogoutSeller();
     }
     setSelectedCategory(categoryTarget);
     setSelectedStyle('Todos');
@@ -297,7 +297,7 @@ function AppContent() {
 
   const handleScrollToPromotions = () => {
     if (activeView !== 'store') {
-      setActiveView('store');
+      handleLogoutSeller();
     }
     setTimeout(() => {
       const targetElement = document.getElementById('promocoes') || 
@@ -318,7 +318,7 @@ function AppContent() {
   // Scroll directly to the photos of the pieces (vitrine de fotos das peças e bolsas)
   const scrollToProductPhotos = () => {
     if (activeView !== 'store') {
-      setActiveView('store');
+      handleLogoutSeller();
     }
     setSelectedCategory('Todas');
     setSelectedStyle('Todos');
@@ -771,7 +771,13 @@ function AppContent() {
         malaItems={malaItems}
         onOpenMala={() => setIsMalaOpen(true)}
         activeView={activeView}
-        setActiveView={setActiveView}
+        setActiveView={(view) => {
+          if (view === 'store' && activeView === 'dashboard') {
+            handleLogoutSeller();
+          } else {
+            setActiveView(view);
+          }
+        }}
         onOpenSellerAuth={handleOpenSellerArea}
         isSellerAuthenticated={isSellerAuthenticated}
         addedToastMessage={addedToastMessage}
@@ -787,6 +793,7 @@ function AppContent() {
           onDeleteOrder={handleDeleteOrder}
           onReturnToStore={() => {
             window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+            handleLogoutSeller();
             handleNavigateToStore('Todas');
           }}
           onCreateOrderByStylist={(newOrder) => setOrders((prev) => [newOrder, ...prev])}
@@ -948,7 +955,7 @@ function AppContent() {
                     onRemoveFromMala={handleRemoveFromMala}
                     onOpenQuickView={(prod: Product) => setQuickViewProduct(prod)}
                     isMalaFull={isMalaFull}
-                    onEditProduct={isSellerAuthenticated ? handleOpenStoreEdit : undefined}
+                    onEditProduct={undefined}
                   />
                 );
               })}
@@ -1210,7 +1217,7 @@ function AppContent() {
           onAddToMala={handleAddToMala}
           onRemoveFromMala={handleRemoveFromMala}
           isMalaFull={isMalaFull}
-          onEditProduct={isSellerAuthenticated ? handleOpenStoreEdit : undefined}
+          onEditProduct={undefined}
         />
       )}
 
