@@ -1,26 +1,31 @@
 import React from 'react';
 import { Sparkles, Check } from 'lucide-react';
+import { useStore } from '../contexts/StoreContext';
 
 export const TestimonialsExperience: React.FC = () => {
+  const { currentStore } = useStore();
+  const storeName = currentStore.name || 'Nossa Loja';
+  const storeCity = currentStore.city || 'Sua região';
+
   const experiences = [
     {
       name: 'Camila Peixoto',
-      role: 'Advogada & Cliente Jô Bolsas Glamour',
-      city: 'Bauru, SP',
-      text: 'Não tenho tempo de passar horas em shopping e detesto as luzes duras de provador. A consultora da Jô Bolsas me enviou a bolsa de couro caramelo com o blazer de linho e uma cartinha com dicas de styling. Ficou perfeito com os saltos que eu já tinha no quarto e fiquei com os dois no mesmo dia!',
+      role: `Advogada & Cliente ${storeName}`,
+      city: storeCity,
+      text: `Não tenho tempo de passar horas em shopping e detesto as luzes duras de provador. A consultora da ${storeName} me enviou a bolsa de couro caramelo com o blazer de linho e uma cartinha com dicas de styling. Ficou perfeito com os saltos que eu já tinha no quarto e fiquei com os dois no mesmo dia!`,
       lookKept: 'Ficou com: Bolsa Tote Caramelo & Blazer Linho',
     },
     {
       name: 'Heloísa Guimarães',
       role: 'Arquiteta & Designer de Interiores',
-      city: 'Jaú, SP',
-      text: 'O serviço de Mala em Casa da Jô Bolsas Glamour mudou minha relação com compras. Provar com calma no meu espelho com minhas bolsas e sapatos me deu 100% de segurança. As peças e bolsas são impecáveis e muito sofisticadas.',
+      city: storeCity,
+      text: `O serviço de Mala em Casa da ${storeName} mudou minha relação com compras. Provar com calma no meu espelho com minhas bolsas e sapatos me deu 100% de segurança. As peças e bolsas são impecáveis e muito sofisticadas.`,
       lookKept: 'Ficou com: Vestido Acetinado & Bolsa Tiracolo Dourada',
     },
     {
       name: 'Beatriz Mendonça',
       role: 'Empresária',
-      city: 'Bauru, SP',
+      city: storeCity,
       text: 'Passei na loja no sábado de manhã, escolhi as peças rapidinho e retirei a mala para provar durante o fim de semana. Foi maravilhoso experimentar tudo no meu quarto sem nenhuma pressa. Recomendo de olhos fechados!',
       lookKept: 'Ficou com: Bolsa Estruturada Noir & Trench Coat',
     },
@@ -34,7 +39,7 @@ export const TestimonialsExperience: React.FC = () => {
             A Experiência no Seu Closet
           </span>
           <h2 className="font-editorial text-3xl sm:text-4xl text-[#181316] font-medium">
-            Por que nossas clientes amam a experiência Jô Bolsas Glamour
+            Por que nossas clientes amam a experiência {storeName}
           </h2>
           <p className="text-[#5A4D54] text-sm mt-3">
             Depoimentos reais de mulheres que transformaram sua forma de experimentar bolsas e roupas com muito conforto.

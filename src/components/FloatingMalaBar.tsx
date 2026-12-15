@@ -2,6 +2,7 @@ import React from 'react';
 import { ShoppingBag, Calendar, ArrowRight, ShieldCheck } from 'lucide-react';
 import { MalaItem } from '../types';
 import { MAX_MALA_ITEMS } from '../data/products';
+import { useStore } from '../contexts/StoreContext';
 
 interface FloatingMalaBarProps {
   malaItems: MalaItem[];
@@ -14,13 +15,17 @@ export const FloatingMalaBar: React.FC<FloatingMalaBarProps> = ({
   onOpenMala,
   onOpenAgendamento,
 }) => {
+  const { currentStore } = useStore();
   if (malaItems.length === 0) return null;
 
+  const storeName = currentStore.name || 'Nossa Loja';
+  const maxItems = currentStore.maxMalaItems || MAX_MALA_ITEMS;
+  const trialHours = currentStore.trialHours || 48;
   const totalValue = malaItems.reduce((acc, item) => acc + item.product.price, 0);
 
   return (
     <aside
-      aria-label="Barra flutuante de agendamento da mala Jô Bolsas Glamour"
+      aria-label={`Barra flutuante de agendamento da mala ${storeName}`}
       className="fixed bottom-4 sm:bottom-6 left-0 right-0 z-30 px-3 sm:px-4 pointer-events-none"
     >
       <div className="max-w-2xl mx-auto bg-[#141113]/95 text-white backdrop-blur-md rounded-xl sm:rounded-full p-2.5 sm:p-2 sm:pl-5 border border-[#F2BAC7]/35 shadow-2xl flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pointer-events-auto transition-all duration-300">
@@ -40,7 +45,7 @@ export const FloatingMalaBar: React.FC<FloatingMalaBarProps> = ({
             </div>
             <div>
               <span className="text-xs font-semibold block leading-tight text-white">
-                {malaItems.length} de {MAX_MALA_ITEMS} peças
+                {malaItems.length} de {maxItems} peças
               </span>
               <span className="text-[11px] text-[#F9D6DF] leading-tight font-medium">
                 Consignação: R$ {totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
@@ -52,7 +57,7 @@ export const FloatingMalaBar: React.FC<FloatingMalaBarProps> = ({
 
           <div className="hidden md:flex items-center gap-1.5 text-[11px] text-[#F9D6DF]">
             <ShieldCheck className="w-3.5 h-3.5 text-[#F5BAC7] shrink-0" />
-            <span>48h de prova no closet</span>
+            <span>{trialHours}h de prova no closet</span>
           </div>
         </div>
 

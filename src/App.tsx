@@ -32,7 +32,7 @@ import {
   setSpecialPromotionDismissedInSession 
 } from './utils/specialDatesStorage';
 import { PromotionalSpecialModal } from './components/PromotionalSpecialModal';
-import { STORE_WHATSAPP_DISPLAY, STORE_WHATSAPP_NUMBER } from './utils/whatsappHelper';
+import { STORE_WHATSAPP_DISPLAY, STORE_WHATSAPP_NUMBER, cleanPhoneNumber } from './utils/whatsappHelper';
 import { EditProductModal } from './components/EditProductModal';
 import { isSupabaseConfigured } from './services/supabaseClient';
 import { 
@@ -442,7 +442,7 @@ function AppContent() {
     localStorage.removeItem('jobolsas_mala_items');
     setIsAgendamentoOpen(false);
     setIsMalaOpen(false);
-    showToast('Agendamento concluído com sucesso! Sua mala foi reservada pela Josy.');
+    showToast(`Agendamento concluído com sucesso! Sua mala foi reservada por ${currentStore.consultantName || 'nossa consultora'}.`);
   };
 
   // Toast trigger
@@ -1032,13 +1032,13 @@ function AppContent() {
               <div className="mt-12 p-6 md:p-8 rounded-2xl bg-[#141113] text-white flex flex-col sm:flex-row items-center justify-between gap-6 shadow-md border border-[#F2BAC7]/35">
                 <div>
                   <span className="text-xs uppercase tracking-wider text-[#F5BAC7] font-semibold block">
-                    Provador em Casa · Jô Bolsas Glamour
+                    Provador em Casa · {currentStore.name}
                   </span>
                   <h3 className="font-editorial text-2xl sm:text-3xl font-medium mt-1">
                     Pronta para receber seus {malaItems.length} itens no conforto do seu closet?
                   </h3>
                   <p className="text-xs text-[#BFA8B1] mt-1.5 max-w-lg">
-                    Entregamos na sua porta ou deixamos pronto para retirada no balcão da loja. Você experimenta no seu próprio espelho por 48 horas!
+                    Entregamos na sua porta ou deixamos pronto para retirada no balcão da loja. Você experimenta no seu próprio espelho por {currentStore.trialHours || 48} horas!
                   </p>
                 </div>
                 <button
@@ -1075,7 +1075,7 @@ function AppContent() {
                 </div>
 
                 <h2 className="font-editorial text-4xl sm:text-5xl lg:text-6xl text-[#181316] font-medium leading-[1.12] tracking-tight">
-                  Coleção Jô Bolsas Glamour
+                  Coleção {currentStore.name}
                 </h2>
 
                 <div className="space-y-3">
@@ -1089,10 +1089,10 @@ function AppContent() {
 
                 <div className="pt-2 flex flex-wrap items-center gap-3">
                   <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white text-[#B84E67] text-xs sm:text-sm font-semibold border border-[#F2BAC7]/70 shadow-2xs">
-                    ✦ Showroom Físico Jô Bolsas Glamour
+                    ✦ Showroom Físico {currentStore.name}
                   </span>
                   <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white text-[#5A4D54] text-xs sm:text-sm font-medium border border-[#E8D4DC] shadow-2xs">
-                    Curadoria Josy · Acervo Completo
+                    Curadoria {currentStore.consultantName || 'Exclusiva'} · Acervo Completo
                   </span>
                 </div>
               </div>
@@ -1102,7 +1102,7 @@ function AppContent() {
                 <div className="relative rounded-2xl overflow-hidden border border-[#F0D5DD] shadow-md bg-stone-900 aspect-[3/4] sm:aspect-[4/3] lg:aspect-[3/4] group select-none">
                   <img
                     src="/images/foto_principal_jo_bolsas.jpg"
-                    alt="Showroom Jô Bolsas Glamour com porta nobre e provador"
+                    alt={`Showroom ${currentStore.name} com porta nobre e provador`}
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-102"
                   />
@@ -1110,7 +1110,7 @@ function AppContent() {
                   <div className="absolute bottom-3 left-4 right-4 text-white">
                     <div className="text-[11px] uppercase tracking-wider text-[#F5BAC7] font-semibold flex items-center gap-1.5">
                       <span className="w-1.5 h-1.5 rounded-full bg-[#F5BAC7] animate-pulse" />
-                      <span>Jô Bolsas · Glamour de Mulher</span>
+                      <span>{currentStore.name}</span>
                     </div>
                   </div>
                 </div>
@@ -1128,7 +1128,7 @@ function AppContent() {
                       Venda Direta · Envio ou Balcão
                     </span>
                     <span className="text-[11px] font-bold text-[#0d6832] bg-[#E3F9E9] px-2.5 py-0.5 rounded-full border border-[#B7F0C7]">
-                      {STORE_WHATSAPP_DISPLAY}
+                      {currentStore.whatsappDisplay || STORE_WHATSAPP_DISPLAY}
                     </span>
                   </div>
                   <h3 className="font-editorial text-xl sm:text-2xl font-medium text-[#181316]">
@@ -1136,7 +1136,7 @@ function AppContent() {
                   </h3>
                   <p className="text-xs sm:text-sm text-[#4A5D50] mt-1.5 leading-relaxed">
                     <span className="block mb-1">
-                      Atendimento direto com a Josy para entrega rápida ou retirada no balcão!
+                      Atendimento direto com {currentStore.consultantName || 'nossa consultora'} para entrega rápida ou retirada no balcão!
                     </span>
                     É rápido, prático e seguro! Tire suas dúvidas, receba fotos e detalhes das peças, escolha a sua favorita e finalize sua compra direto pelo WhatsApp!
                   </p>
@@ -1144,7 +1144,7 @@ function AppContent() {
                 <div className="pt-3.5 mt-3.5 border-t border-[#DDF4E4] flex items-center justify-between text-xs text-[#2F523B]">
                   <span>Parcelamento em até 3x sem juros ou à vista</span>
                   <a
-                    href={`https://wa.me/${STORE_WHATSAPP_NUMBER}?text=${encodeURIComponent('Olá Josy! Gostaria de consultar os produtos da loja.')}`}
+                    href={`https://wa.me/${cleanPhoneNumber(currentStore.whatsappNumber || STORE_WHATSAPP_NUMBER)}?text=${encodeURIComponent(`Olá ${currentStore.consultantName || 'Consultora'}! Gostaria de consultar os produtos da loja ${currentStore.name}.`)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="font-semibold text-[#0d6832] hover:underline flex items-center gap-1 cursor-pointer"

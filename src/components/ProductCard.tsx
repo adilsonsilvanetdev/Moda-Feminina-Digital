@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ShoppingBag, Check, Eye, Pencil, Flame, Ruler, Clock } from 'lucide-react';
 import { Product } from '../types';
 import { WhatsAppIcon } from './WhatsAppIcon';
-import { buildProductPurchaseWhatsAppLink, STORE_WHATSAPP_DISPLAY, STORE_WHATSAPP_NUMBER } from '../utils/whatsappHelper';
+import { buildProductPurchaseWhatsAppLink, STORE_WHATSAPP_DISPLAY, STORE_WHATSAPP_NUMBER, cleanPhoneNumber } from '../utils/whatsappHelper';
 import { useStore } from '../contexts/StoreContext';
 
 interface ProductCardProps {
@@ -255,7 +255,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               href={whatsappPurchaseUrl}
               target="_blank"
               rel="noopener noreferrer"
-              title={`Comprar ${product.name} diretamente pelo WhatsApp ${STORE_WHATSAPP_DISPLAY}`}
+              title={`Comprar ${product.name} diretamente pelo WhatsApp ${currentStore.whatsappDisplay || STORE_WHATSAPP_DISPLAY}`}
               className="w-full py-2 px-2.5 text-xs font-semibold bg-[#25D366] hover:bg-[#20ba59] text-white rounded-lg transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer group/wa"
             >
               <WhatsAppIcon className="w-3.5 h-3.5 text-white shrink-0 group-hover/wa:scale-110 transition-transform" />
@@ -263,8 +263,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             </a>
           ) : (
             <a
-              href={`https://wa.me/${STORE_WHATSAPP_NUMBER}?text=${encodeURIComponent(
-                `Olá Josy! Vi que a peça "${product.name}" está reservada na mala. Gostaria de saber se há previsão de retorno ou se posso entrar na fila de espera!`
+              href={`https://wa.me/${cleanPhoneNumber(currentStore.whatsappNumber || STORE_WHATSAPP_NUMBER)}?text=${encodeURIComponent(
+                `Olá ${currentStore.consultantName || 'Consultora'}! Vi que a peça "${product.name}" está reservada na mala. Gostaria de saber se há previsão de retorno ou se posso entrar na fila de espera!`
               )}`}
               target="_blank"
               rel="noopener noreferrer"

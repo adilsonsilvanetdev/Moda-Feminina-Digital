@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, ShoppingBag, Check, Ruler, Pencil, Flame, Info, Clock } from 'lucide-react';
 import { Product } from '../types';
 import { WhatsAppIcon } from './WhatsAppIcon';
-import { buildProductPurchaseWhatsAppLink, STORE_WHATSAPP_DISPLAY, STORE_WHATSAPP_NUMBER } from '../utils/whatsappHelper';
+import { buildProductPurchaseWhatsAppLink, STORE_WHATSAPP_DISPLAY, STORE_WHATSAPP_NUMBER, cleanPhoneNumber } from '../utils/whatsappHelper';
 import { useStore } from '../contexts/StoreContext';
 
 interface ProductQuickViewModalProps {
@@ -190,7 +190,7 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
                 <span className="text-[#5A4D54]">{product.fabric}</span>
               </div>
               <div className="text-xs">
-                <span className="font-semibold text-[#181316]">Dica da Consultora Josy: </span>
+                <span className="font-semibold text-[#181316]">Dica da Consultora {currentStore.consultantName || 'Consultora'}: </span>
                 <span className="text-[#5A4D54]">{product.fitTip}</span>
               </div>
             </div>
@@ -201,7 +201,7 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
                 <div>
                   <span className="font-bold block text-amber-900">Peça Reservada na Mala de Outra Cliente</span>
                   <span className="text-[11px] text-amber-800 leading-relaxed block mt-0.5">
-                    Esta peça está reservada em provador particular 48h no momento e não pode ser reservada em outra mala. Consulte a Josy no WhatsApp para fila de espera ou peças similares!
+                    Esta peça está reservada em provador particular {currentStore.trialHours || 48}h no momento e não pode ser reservada em outra mala. Consulte {currentStore.consultantName || 'a consultora'} no WhatsApp para fila de espera ou peças similares!
                   </span>
                 </div>
               </div>
@@ -267,7 +267,7 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
                     <div className="mt-3 p-3 rounded-xl bg-white border border-[#E8C5CE] shadow-xs text-[11px] space-y-1.5 animate-fadeIn">
                       <div className="font-bold text-[#B84E67] flex items-center gap-1 mb-1">
                         <Info className="w-3.5 h-3.5" />
-                        <span>Tabela de Medidas do Ateliê Jô Bolsas Glamour (CM):</span>
+                        <span>Tabela de Medidas do Ateliê {currentStore.name || 'da Loja'} (CM):</span>
                       </div>
                       <div className="grid grid-cols-5 gap-1.5 text-center font-medium">
                         <div className="bg-[#FAF6F7] p-1 rounded border border-[#F2DEE4]">
@@ -332,12 +332,12 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
                 className="w-full py-3 px-4 text-sm font-semibold bg-[#25D366] hover:bg-[#20ba59] text-white rounded-xl transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer group/wa"
               >
                 <WhatsAppIcon className="w-4 h-4 text-white group-hover/wa:scale-110 transition-transform" />
-                <span>Comprar pelo WhatsApp · {STORE_WHATSAPP_DISPLAY}</span>
+                <span>Comprar pelo WhatsApp · {currentStore.whatsappDisplay || STORE_WHATSAPP_DISPLAY}</span>
               </a>
             ) : (
               <a
-                href={`https://wa.me/${STORE_WHATSAPP_NUMBER}?text=${encodeURIComponent(
-                  `Olá Josy! Vi que a peça "${product.name}" está reservada na mala. Gostaria de entrar na fila de espera caso retorne ou verificar peças parecidas!`
+                href={`https://wa.me/${cleanPhoneNumber(currentStore.whatsappNumber || STORE_WHATSAPP_NUMBER)}?text=${encodeURIComponent(
+                  `Olá ${currentStore.consultantName || 'Consultora'}! Vi que a peça "${product.name}" está reservada na mala. Gostaria de entrar na fila de espera caso retorne ou verificar peças parecidas!`
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -403,7 +403,7 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
             </button>
 
             <p className="text-[11px] text-center text-[#7A6B73]">
-              Entrega expressa ou retirada no balcão da loja física · Atendimento direto com Josy
+              Entrega expressa ou retirada no balcão da loja física · Atendimento direto com {currentStore.consultantName || 'nossa consultora'}
             </p>
           </div>
         </div>

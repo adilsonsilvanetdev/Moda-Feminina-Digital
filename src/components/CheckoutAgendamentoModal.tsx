@@ -54,6 +54,12 @@ export const CheckoutAgendamentoModal: React.FC<CheckoutAgendamentoModalProps> =
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    if (currentStore.city) {
+      setFormData((prev) => ({ ...prev, city: currentStore.city || prev.city }));
+    }
+  }, [currentStore.city]);
+
   const handleFinishAndReturnToStore = () => {
     setConfirmedOrder(null);
     setFormError(null);
@@ -91,8 +97,10 @@ export const CheckoutAgendamentoModal: React.FC<CheckoutAgendamentoModalProps> =
     const orderId = `JB-ML-${Math.floor(1000 + Math.random() * 9000)}`;
 
     const isPickup = deliveryType === 'pickup' || !formData.street.trim();
+    const storeAddress = currentStore.address || 'Endereço da loja física';
+    const storeCity = currentStore.city || formData.city || '';
     const fullAddress = isPickup
-      ? 'Retirada na loja física (Rua: Dr José Ranieri N 5-28, Bauru - SP)'
+      ? `Retirada na loja física (${storeAddress}${storeCity ? `, ${storeCity}` : ''})`
       : `${formData.street}${formData.number ? `, ${formData.number}` : ''}${formData.complement ? ` - ${formData.complement}` : ''}`;
 
     const neighborhood = isPickup
@@ -277,7 +285,7 @@ export const CheckoutAgendamentoModal: React.FC<CheckoutAgendamentoModalProps> =
                 <div className="bg-[#FAF6F7] border border-[#F2DEE4] rounded-xl p-3 text-xs text-[#5A4D54] flex items-center gap-2">
                   <Store className="w-4 h-4 text-[#B84E67] shrink-0" />
                   <span>
-                    <strong>Ponto de Retirada:</strong> Loja Física Jô Bolsas Glamour (Rua: Dr José Ranieri N 5-28, Bauru - SP). Assim que você confirmar, avisaremos no WhatsApp para você passar e pegar a mala no balcão!
+                    <strong>Ponto de Retirada:</strong> Loja Física {currentStore.name} ({currentStore.address || 'Consulte o endereço no WhatsApp'}{currentStore.city ? `, ${currentStore.city}` : ''}). Assim que você confirmar, avisaremos no WhatsApp para você passar e pegar a mala no balcão!
                   </span>
                 </div>
               ) : (

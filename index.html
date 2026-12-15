@@ -4,11 +4,86 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/images/jo_bolsas_glamour_logo.svg" />
-    <title>Jô Bolsas Glamour</title>
-    <meta name="description" content="Jô Bolsas Glamour: bolsas e moda feminina exclusiva. Escolha suas peças e bolsas favoritas para provar por 48h sem compromisso." />
-    <meta property="og:title" content="Jô Bolsas Glamour" />
-    <meta property="og:description" content="Jô Bolsas Glamour: bolsas e moda feminina exclusiva. Escolha suas peças e bolsas favoritas para provar por 48h sem compromisso." />
+    <title>Provador Digital</title>
+    <meta name="description" content="Catálogo digital exclusivo com bolsas e moda feminina. Escolha suas peças favoritas para provar em casa sem compromisso." />
+    <meta property="og:title" content="Provador Digital" />
+    <meta property="og:description" content="Catálogo digital exclusivo com bolsas e moda feminina. Escolha suas peças favoritas para provar em casa sem compromisso." />
     <meta property="og:type" content="website" />
+    <script>
+      (function () {
+        try {
+          var cleanDomain = function (val) {
+            return String(val || '')
+              .toLowerCase()
+              .trim()
+              .replace(/^https?:\/\//, '')
+              .replace(/^www\./, '')
+              .replace(/\/.*$/, '');
+          };
+          var params = new URLSearchParams(window.location.search || '');
+          var queryLoja = (params.get('loja') || params.get('store') || '').toLowerCase().trim();
+          var queryDomain = cleanDomain(params.get('dominio') || params.get('domain') || '');
+          var hostname = (window.location.hostname || '').toLowerCase().trim();
+          var cleanHost = hostname.replace(/^www\./, '');
+          var isLocalOrPreview =
+            hostname === 'localhost' ||
+            hostname === '127.0.0.1' ||
+            hostname.endsWith('.run.app') ||
+            hostname.endsWith('.web.app') ||
+            hostname.endsWith('.github.dev');
+
+          var rawStores = localStorage.getItem('app_multi_stores_config');
+          var stores = rawStores ? JSON.parse(rawStores) : [];
+          if (!Array.isArray(stores)) stores = [];
+
+          var matched = null;
+          if (queryLoja) {
+            matched = stores.find(function (s) {
+              return s && (
+                String(s.slug || '').toLowerCase().trim() === queryLoja ||
+                String(s.id || '').toLowerCase().trim() === queryLoja
+              );
+            });
+          } else if (queryDomain) {
+            matched = stores.find(function (s) {
+              return s && s.customDomain && cleanDomain(s.customDomain) === queryDomain;
+            });
+          } else if (!isLocalOrPreview && hostname) {
+            matched = stores.find(function (s) {
+              return s && s.customDomain && (cleanDomain(s.customDomain) === cleanHost || cleanDomain(s.customDomain) === hostname);
+            });
+            if (!matched) {
+              var parts = hostname.split('.');
+              if (parts.length > 2) {
+                var sub = parts[0].toLowerCase().trim();
+                matched = stores.find(function (s) {
+                  return s && (
+                    String(s.subdomain || '').toLowerCase().trim() === sub ||
+                    String(s.slug || '').toLowerCase().trim() === sub
+                  );
+                });
+              }
+            }
+          } else {
+            var savedSlug = (localStorage.getItem('jb_current_store_slug') || '').toLowerCase().trim();
+            if (savedSlug) {
+              matched = stores.find(function (s) {
+                return s && (
+                  String(s.slug || '').toLowerCase().trim() === savedSlug ||
+                  String(s.id || '').toLowerCase().trim() === savedSlug
+                );
+              });
+            }
+          }
+
+          if (matched && matched.name) {
+            document.title = String(matched.name).trim();
+          } else if (!queryLoja && !queryDomain && (isLocalOrPreview || !hostname)) {
+            document.title = 'Jô Bolsas Glamour';
+          }
+        } catch (e) {}
+      })();
+    </script>
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

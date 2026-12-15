@@ -2,7 +2,8 @@ import React from 'react';
 import { Flame, Sparkles, Tag, ShoppingBag, ArrowRight, Clock } from 'lucide-react';
 import { Product } from '../types';
 import { WhatsAppIcon } from './WhatsAppIcon';
-import { buildProductPurchaseWhatsAppLink, STORE_WHATSAPP_NUMBER } from '../utils/whatsappHelper';
+import { buildProductPurchaseWhatsAppLink, STORE_WHATSAPP_NUMBER, cleanPhoneNumber } from '../utils/whatsappHelper';
+import { useStore } from '../contexts/StoreContext';
 
 interface PromotionsSectionProps {
   products: Product[];
@@ -19,6 +20,13 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
   isInMala,
   onViewAllProducts,
 }) => {
+  const { currentStore } = useStore();
+  const storeName = currentStore.name || 'Nossa Loja';
+  const consultantName = currentStore.consultantName || 'Consultora';
+  const storeCity = currentStore.city || 'sua região';
+  const trialHours = currentStore.trialHours || 48;
+  const targetPhone = cleanPhoneNumber(currentStore.whatsappNumber || STORE_WHATSAPP_NUMBER);
+
   // Filtra produtos especiais marcados como promoção ou com preço original superior
   const promoProducts = products.filter(
     (p) => p.isPromotion || (p.originalPrice && p.originalPrice > p.price)
@@ -47,7 +55,7 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
           </h2>
           
           <p className="text-[#5A4D54] text-xs sm:text-sm mt-3 leading-relaxed">
-            Aproveite nossa curadoria com descontos e vantagens exclusivas da consultora Josy. Garanta a pronta entrega pelo WhatsApp ou agende para provar na sua mala de 48 horas!
+            Aproveite nossa curadoria com descontos e vantagens exclusivas de {consultantName}. Garanta a pronta entrega pelo WhatsApp ou agende para provar na sua mala de {trialHours} horas!
           </p>
         </div>
 
@@ -173,7 +181,7 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
                   {/* Direct WhatsApp button */}
                   {isAvailable ? (
                     <a
-                      href={buildProductPurchaseWhatsAppLink(product, defaultSize)}
+                      href={buildProductPurchaseWhatsAppLink(product, defaultSize, currentStore)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="w-full py-2.5 bg-[#0d6832] hover:bg-[#094d25] text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
@@ -183,8 +191,8 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
                     </a>
                   ) : (
                     <a
-                      href={`https://wa.me/${STORE_WHATSAPP_NUMBER}?text=${encodeURIComponent(
-                        `Olá Josy! Vi que a peça promocional "${product.name}" está reservada na mala. Gostaria de saber se há previsão de retorno ou modelos semelhantes!`
+                      href={`https://wa.me/${targetPhone}?text=${encodeURIComponent(
+                        `Olá ${consultantName}! Vi que a peça promocional "${product.name}" está reservada na mala. Gostaria de saber se há previsão de retorno ou modelos semelhantes!`
                       )}`}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -233,10 +241,10 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
             </div>
             <div>
               <h4 className="font-bold text-sm sm:text-base text-[#181316]">
-                Deseja consultar uma condição especial com a Josy?
+                Deseja consultar uma condição especial com {consultantName}?
               </h4>
               <p className="text-xs text-[#5A4D54] mt-0.5">
-                Entre em contato direto no WhatsApp para combinar pagamentos em PIX ou envio personalizado para Bauru e região.
+                Entre em contato direto no WhatsApp para combinar pagamentos em PIX ou envio personalizado para {storeCity} e região.
               </p>
             </div>
           </div>
@@ -253,12 +261,12 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
               </button>
             )}
             <a
-              href="https://wa.me/5514997224065?text=Ol%C3%A1%20Josy!%20Gostaria%20de%20consultar%20as%20pe%C3%A7as%20em%20promo%C3%A7%C3%A3o%20especial%20da%20J%C3%B4%20Bolsas%20Glamour."
+              href={`https://wa.me/${targetPhone}?text=${encodeURIComponent(`Olá ${consultantName}! Gostaria de consultar as peças em promoção especial da loja ${storeName}.`)}`}
               target="_blank"
               rel="noopener noreferrer"
               className="px-5 py-3 rounded-xl bg-[#E11D48] hover:bg-[#BE123C] text-white text-xs font-bold transition-all flex items-center gap-2 shrink-0 shadow-sm cursor-pointer whitespace-nowrap"
             >
-              <span>Falar com a Josy sobre Promoções</span>
+              <span>Falar com {consultantName} sobre Promoções</span>
               <ArrowRight className="w-4 h-4" />
             </a>
           </div>

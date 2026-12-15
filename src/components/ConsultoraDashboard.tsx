@@ -138,8 +138,14 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
   const [number, setNumber] = useState('');
   const [complement, setComplement] = useState('');
   const [neighborhood, setNeighborhood] = useState('');
-  const [city, setCity] = useState('Bauru - SP');
+  const [city, setCity] = useState(currentStore.city || 'Sua cidade');
   const [deliveryInstructions, setDeliveryInstructions] = useState('');
+
+  useEffect(() => {
+    if (currentStore.city) {
+      setCity(currentStore.city);
+    }
+  }, [currentStore.city]);
 
   // Date and Time slot
   const tomorrowDate = useMemo(() => {
@@ -388,11 +394,12 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
   };
 
   // Status labels for the orders tracking view
+  const consultantDisplay = currentStore.consultantName || 'Consultora';
   const statusLabels: Record<MalaOrder['status'], { label: string; color: string }> = {
     solicitada: { label: 'Solicitada pelo Site', color: 'bg-amber-100 text-amber-800 border-amber-200' },
-    em_separacao: { label: 'Em Separação (Josy)', color: 'bg-blue-100 text-blue-800 border-blue-200' },
+    em_separacao: { label: `Em Separação (${consultantDisplay})`, color: 'bg-blue-100 text-blue-800 border-blue-200' },
     em_rota: { label: 'Em Rota / Pronta p/ Retirada', color: 'bg-purple-100 text-purple-800 border-purple-200' },
-    em_provador_48h: { label: 'Em Provador 48h (Com Cliente)', color: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
+    em_provador_48h: { label: `Em Provador ${currentStore.trialHours || 48}h (Com Cliente)`, color: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
     concluida: { label: 'Finalizada / Faturada', color: 'bg-stone-100 text-stone-700 border-stone-200' },
   };
 
@@ -633,7 +640,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                     <CheckCircle2 className="w-6 h-6 text-emerald-700 shrink-0 mt-0.5" />
                     <div>
                       <h3 className="text-sm font-bold text-emerald-950">
-                        Mala N° {createdSuccessOrder.id} montada com sucesso por Josy!
+                        Mala N° {createdSuccessOrder.id} montada com sucesso por {consultantDisplay}!
                       </h3>
                       <p className="text-xs text-emerald-800 mt-0.5">
                         Destinatária: <strong>{createdSuccessOrder.customerName}</strong> ({createdSuccessOrder.customerPhone}) · {createdSuccessOrder.items.length} peças
@@ -681,7 +688,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#F2DEE4] pb-4">
                     <div>
                       <span className="text-[11px] font-bold uppercase tracking-wider text-[#B84E67]">
-                        Passo 1 · Seleção de Peças por Josy
+                        Passo 1 · Seleção de Peças por {consultantDisplay}
                       </span>
                       <h2 className="font-editorial text-xl sm:text-2xl font-medium text-[#181316]">
                         Escolher Produtos para a Mala ({selectedItems.length} de {MAX_MALA_ITEMS})
@@ -1062,7 +1069,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                       <div className="bg-[#FAF6F7] border border-[#F2DEE4] rounded-xl p-3 text-xs text-[#5A4D54] flex items-center gap-2">
                         <Store className="w-4 h-4 text-[#B84E67] shrink-0" />
                         <span>
-                          <strong>Retirada na loja física (Jô Bolsas Glamour):</strong> A mala será separada e aguardará a cliente no balcão da loja.
+                          <strong>Retirada na loja física ({currentStore.name}):</strong> A mala será separada e aguardará a cliente no balcão da loja.
                         </span>
                       </div>
                     )}
@@ -1100,11 +1107,11 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                     </div>
                   </div>
 
-                  {/* 4. Recadinho da Josy */}
+                  {/* 4. Recadinho da Vendedora */}
                   <div className="space-y-2 pt-2 border-t border-[#F2DEE4]">
                     <label className="text-xs font-bold text-[#181316] uppercase tracking-wider flex items-center gap-1.5">
                       <FileText className="w-3.5 h-3.5 text-[#B84E67]" />
-                      <span>4. Recadinho da Vendedora Josy (Vai no WhatsApp)</span>
+                      <span>4. Recadinho de {consultantDisplay} (Vai no WhatsApp)</span>
                     </label>
                     <textarea
                       rows={3}
@@ -1122,7 +1129,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                         <span>Mensagem Inicial no WhatsApp:</span>
                       </span>
                       <span className="text-[10px] bg-emerald-200 text-emerald-900 px-2 py-0.5 rounded-full font-bold">
-                        Assinado por Josy
+                        Assinado por {consultantDisplay}
                       </span>
                     </div>
 
@@ -1443,7 +1450,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                 {orders.map((order) => {
                   const isSelected = order.id === selectedOrderId;
                   const statusMeta = statusLabels[order.status] || { label: order.status, color: 'bg-stone-100 text-stone-700' };
-                  const directLink = buildStylistToClientWhatsAppLink(order);
+                  const directLink = buildStylistToClientWhatsAppLink(order, undefined, currentStore);
 
                   return (
                     <div
@@ -1579,13 +1586,13 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                         <span>Falar com {selectedOrder.customerName} no WhatsApp</span>
                       </div>
                       <p className="text-xs text-emerald-800">
-                        Mensagem com saudação da Josy, protocolo #{selectedOrder.id}, itens e modalidade de entrega/retirada.
+                        Mensagem com saudação de {consultantDisplay}, protocolo #{selectedOrder.id}, itens e modalidade de entrega/retirada.
                       </p>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
                       <a
-                        href={buildStylistToClientWhatsAppLink(selectedOrder)}
+                        href={buildStylistToClientWhatsAppLink(selectedOrder, undefined, currentStore)}
                         target="_blank"
                         rel="noreferrer"
                         className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 shadow"
@@ -1633,11 +1640,11 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                     </div>
                   </div>
 
-                  {/* Recadinho da Josy / Nota de Estilo */}
+                  {/* Recadinho da Vendedora / Nota de Estilo */}
                   {selectedOrder.stylistNote && (
                     <div className="p-3.5 rounded-xl bg-[#FDF2F4] border border-[#F2DEE4] text-xs">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-[#B84E67] block mb-1">
-                        💌 Recadinho da Josy incluído nesta mala:
+                        💌 Recadinho de {consultantDisplay} incluído nesta mala:
                       </span>
                       <p className="text-stone-800 italic leading-relaxed">
                         "{selectedOrder.stylistNote}"

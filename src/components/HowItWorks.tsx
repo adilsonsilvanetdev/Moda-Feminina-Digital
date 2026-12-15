@@ -1,23 +1,31 @@
 import React from 'react';
 import { ShoppingBag, Sparkles, Home, CheckCircle2, MessageCircle } from 'lucide-react';
-import { STORE_WHATSAPP_NUMBER } from '../utils/whatsappHelper';
+import { STORE_WHATSAPP_NUMBER, cleanPhoneNumber } from '../utils/whatsappHelper';
+import { useStore } from '../contexts/StoreContext';
 
 interface HowItWorksProps {
   onExploreCatalog: () => void;
 }
 
 export const HowItWorks: React.FC<HowItWorksProps> = ({ onExploreCatalog }) => {
+  const { currentStore, isDefaultStore } = useStore();
+  const storeName = currentStore.name || 'Nossa Loja';
+  const consultantName = currentStore.consultantName || 'Consultora';
+  const trialHours = currentStore.trialHours || 48;
+  const maxItems = currentStore.maxMalaItems || 15;
+  const targetPhone = cleanPhoneNumber(currentStore.whatsappNumber || STORE_WHATSAPP_NUMBER);
+
   const steps = [
     {
       num: '01',
       title: 'Você Escolhe Suas Peças & Bolsas',
-      description: 'Navegue pelo nosso acervo de bolsas e roupas femininas, selecione suas peças favoritas (até 15 itens) para experimentar com calma no seu quarto.',
+      description: `Navegue pelo nosso acervo de bolsas e roupas femininas, selecione suas peças favoritas (até ${maxItems} itens) para experimentar com calma no seu quarto.`,
       icon: ShoppingBag,
     },
     {
       num: '02',
       title: 'Entregamos ou Você Retira',
-      description: 'Sua mala exclusiva é preparada pela Josy com todo o capricho, higienizada, com tamanhos reservas e bolsas selecionadas. Entregamos na sua casa ou você retira na loja!',
+      description: `Sua mala exclusiva é preparada por ${consultantName} com todo o capricho, higienizada, com tamanhos reservas e bolsas selecionadas. Entregamos na sua casa ou você retira na loja!`,
       icon: Home,
     },
     {
@@ -39,7 +47,7 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({ onExploreCatalog }) => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center max-w-2xl mx-auto mb-12">
           <span className="text-xs uppercase tracking-widest text-[#B84E67] font-semibold block mb-2">
-            Como Funciona a Mala Jô Bolsas Glamour
+            Como Funciona a Mala {storeName}
           </span>
           <h2 className="font-editorial text-3xl sm:text-4xl text-[#181316] font-medium text-balance">
             O conforto e glamour da loja no seu próprio quarto.
@@ -90,7 +98,7 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({ onExploreCatalog }) => {
           <div className="lg:col-span-5 relative h-64 sm:h-72 lg:h-full min-h-[260px] overflow-hidden group">
             <img
               src="/images/jo_bolsas_boutique_hallway_1791846824164.jpg"
-              alt="Corredor do showroom Jô Bolsas Glamour de Mulher com vestidos, bolsas e balcão de atendimento"
+              alt={`Corredor do showroom ${isDefaultStore ? 'Jô Bolsas Glamour' : storeName} com vestidos, bolsas e balcão de atendimento`}
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-105"
             />
@@ -111,10 +119,10 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({ onExploreCatalog }) => {
                 Mala Provador Digital Particular
               </span>
               <h3 className="font-editorial text-2xl sm:text-3xl font-medium text-[#181316]">
-                Monte sua mala com até 15 peças e experimente sem compromisso por 48 horas.
+                Monte sua mala com até {maxItems} peças e experimente sem compromisso por {trialHours} horas.
               </h3>
               <p className="text-xs sm:text-sm text-[#5A4D54] leading-relaxed">
-                Todas as peças são higienizadas com carinho pela Josy, com tamanhos reservas e bolsas selecionadas. Experimente com seus próprios sapatos e acessórios antes de decidir.
+                Todas as peças são higienizadas com carinho por {consultantName}, com tamanhos reservas e bolsas selecionadas. Experimente com seus próprios sapatos e acessórios antes de decidir.
               </p>
             </div>
 
@@ -128,7 +136,7 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({ onExploreCatalog }) => {
                 <span>Escolher Peças para a Mala</span>
               </button>
               <a
-                href={`https://wa.me/${STORE_WHATSAPP_NUMBER}?text=${encodeURIComponent('Olá Josy! Gostaria de tirar uma dúvida sobre a Mala Jô Bolsas Glamour.')}`}
+                href={`https://wa.me/${targetPhone}?text=${encodeURIComponent(`Olá ${consultantName}! Gostaria de tirar uma dúvida sobre a Mala ${storeName}.`)}`}
                 target="_blank"
                 rel="noreferrer"
                 className="px-4 py-3 bg-white text-[#B84E67] border border-[#F0D5DD] rounded-xl text-xs font-medium hover:bg-[#FDF2F4] transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"

@@ -154,6 +154,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   });
 
+  const [hasLoadedCloudStores, setHasLoadedCloudStores] = useState<boolean>(() => !isSupabaseConfigured());
+
   // Keep stores persisted safely
   useEffect(() => {
     try {
@@ -168,7 +170,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     let unsub: (() => void) | null = null;
 
     const syncStoresFromCloud = async () => {
-      if (!isSupabaseConfigured()) return;
+      if (!isSupabaseConfigured()) {
+        setHasLoadedCloudStores(true);
+        return;
+      }
       try {
         const cloudStores = await fetchStoresFromSupabase();
         if (cloudStores && cloudStores.length > 0) {
@@ -190,6 +195,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
       } catch (err) {
         console.warn('Sincronização inicial de lojas em modo local:', err);
+      } finally {
+        setHasLoadedCloudStores(true);
       }
     };
 
@@ -249,9 +256,24 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                          (currentStore.slug || '').toLowerCase() === DEFAULT_STORE_SLUG;
 
   // Atualiza automaticamente o título do navegador e meta tags conforme a loja selecionada
+  // Evita exibir o título da loja anterior enquanto busca a loja solicitada na URL no Supabase
   useEffect(() => {
     if (typeof document === 'undefined' || !currentStore) return;
-    const storeTitle = currentStore.name?.trim() || 'Jô Bolsas Glamour';
+
+    const targetSlug = (currentStoreSlug || '').toLowerCase().trim();
+    const hasExactMatch = stores.some((s) => {
+      if (!s) return false;
+      return (
+        (s.slug || '').toLowerCase().trim() === targetSlug ||
+        (s.id || '').toLowerCase().trim() === targetSlug
+      );
+    });
+
+    if (targetSlug && !hasExactMatch && !hasLoadedCloudStores) {
+      return;
+    }
+
+    const storeTitle = currentStore.name?.trim() || 'Provador Digital';
     document.title = storeTitle;
 
     const ogTitle = document.querySelector('meta[property="og:title"]');
@@ -259,18 +281,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       ogTitle.setAttribute('content', storeTitle);
     }
 
-    if (currentStore.tagline) {
-      const fullDesc = `${storeTitle}: ${currentStore.tagline}`;
-      const metaDesc = document.querySelector('meta[name="description"]');
-      if (metaDesc) {
-        metaDesc.setAttribute('content', fullDesc);
-      }
-      const ogDesc = document.querySelector('meta[property="og:description"]');
-      if (ogDesc) {
-        ogDesc.setAttribute('content', fullDesc);
-      }
+    const descText = currentStore.tagline?.trim()
+      ? `${storeTitle}: ${currentStore.tagline.trim()}`
+      : `${storeTitle}: bolsas e moda feminina exclusiva. Escolha suas peças favoritas para provar em casa sem compromisso.`;
+    const metaDesc = document.querySelector('meta[name="description"]');
+    if (metaDesc) {
+      metaDesc.setAttribute('content', descText);
     }
-  }, [currentStore]);
+    const ogDesc = document.querySelector('meta[property="og:description"]');
+    if (ogDesc) {
+      ogDesc.setAttribute('content', descText);
+    }
+  }, [currentStore, currentStoreSlug, stores, hasLoadedCloudStores]);
 
   // Listen to popstate (navegador avançar/voltar)
   useEffect(() => {
