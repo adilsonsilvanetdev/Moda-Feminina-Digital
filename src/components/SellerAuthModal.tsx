@@ -34,6 +34,7 @@ export const SellerAuthModal: React.FC<SellerAuthModalProps> = ({
   const validMasterPin = (masterAdminPin || 'adm2026').trim();
 
   const resetAll = () => {
+    setAccessMode('store_owner');
     setStep('login');
     setPinInput('');
     setNewPinInput('');

@@ -84,7 +84,11 @@ function AppContent() {
   const [authState, setAuthState] = useState<{ role: PanelAuthRole; storeId: string | null }>(() => {
     const savedRole = sessionStorage.getItem('jb_auth_role') as PanelAuthRole | null;
     const savedStoreId = sessionStorage.getItem('jb_auth_store_id');
-    if (savedRole === 'super_admin') {
+    const urlParams =
+      typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const hasExplicitStoreParam = Boolean(urlParams?.get('loja') || urlParams?.get('store'));
+
+    if (savedRole === 'super_admin' && !hasExplicitStoreParam) {
       return { role: 'super_admin', storeId: null };
     }
     if (savedRole === 'store_owner' && savedStoreId) {
