@@ -114,16 +114,35 @@ export async function deleteProductFromSupabase(productId: string): Promise<bool
   const client = getSupabaseClient();
   if (!client) return false;
 
+  const cleanId = String(productId).trim();
+  if (!cleanId) return false;
+
   try {
-    const { error } = await client
+    const { data, error } = await client
       .from('products')
       .delete()
-      .eq('id', String(productId).trim());
+      .eq('id', cleanId)
+      .select('id');
 
     if (error) {
-      console.error('Erro ao excluir produto no Supabase:', error.message);
+      console.error('Erro ao excluir produto no Supabase:', error.message, error.code);
       return false;
     }
+
+    if (!data || data.length === 0) {
+      // Confirma se o registro ainda existe (ex: bloqueado por RLS)
+      const { data: stillExists } = await client
+        .from('products')
+        .select('id')
+        .eq('id', cleanId)
+        .limit(1);
+
+      if (stillExists && stillExists.length > 0) {
+        console.error('Exclusão bloqueada no Supabase: o produto ainda existe na tabela.', cleanId);
+        return false;
+      }
+    }
+
     return true;
   } catch (err) {
     console.error('Exceção ao excluir produto no Supabase:', err);

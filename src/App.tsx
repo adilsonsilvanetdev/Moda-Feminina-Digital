@@ -610,9 +610,9 @@ function AppContent() {
     if (isSupabaseConfigured()) {
       deleteProductFromSupabase(cleanId).then((del) => {
         if (del) {
-          showToast('Peça excluída do catálogo e do Supabase.');
+          showToast('Peça excluída do catálogo e do banco de dados.');
         } else {
-          showToast('Peça excluída do catálogo com sucesso.');
+          showToast('Atenção: peça removida localmente, mas houve falha ao excluir no banco de dados.');
         }
       });
     } else {
@@ -727,8 +727,10 @@ function AppContent() {
   }, []);
 
   const handleProductsUpdatedFromCloud = (cloudProducts: Product[]) => {
-    saveCloudProducts(cloudProducts);
-    setProducts(cloudProducts);
+    const deletedIds = getDeletedProductIds();
+    const filtered = cloudProducts.filter((p) => !deletedIds.has(String(p.id).trim()));
+    saveCloudProducts(filtered);
+    setProducts(filtered);
   };
 
   const handleResetProducts = () => {
