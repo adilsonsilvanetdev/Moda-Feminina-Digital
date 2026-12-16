@@ -23,6 +23,7 @@ interface StoreContextType {
   currentStore: StoreConfig;
   allStores: StoreConfig[];
   isDefaultStore: boolean;
+  hasLoadedCloudStores: boolean;
   switchStore: (slugOrId: string) => void;
   saveStoreConfig: (updatedStore: StoreConfig) => void;
   createStore: (newStoreData: Omit<StoreConfig, 'id' | 'isDefault'>) => StoreConfig;
@@ -472,6 +473,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         currentStore,
         allStores: stores,
         isDefaultStore,
+        hasLoadedCloudStores,
         switchStore,
         saveStoreConfig,
         createStore,
@@ -492,6 +494,7 @@ export const useStore = (): StoreContextType => {
       currentStore: DEFAULT_STORE,
       allStores: [DEFAULT_STORE],
       isDefaultStore: true,
+      hasLoadedCloudStores: true,
       switchStore: () => {},
       saveStoreConfig: () => {},
       createStore: () => DEFAULT_STORE,

@@ -1,12 +1,25 @@
 import { Product, MalaOrder, SpecialDatePromotion, StoreConfig } from '../types';
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
 
+const DEFAULT_STORE_ID = 'jo-bolsas';
+
+function normalizeStoreId(storeId?: string): string {
+  const clean = (storeId || DEFAULT_STORE_ID).trim();
+  return clean || DEFAULT_STORE_ID;
+}
+
+function isMissingStoreIdColumnError(error: any): boolean {
+  const msg = String(error?.message || '').toLowerCase();
+  return error?.code === '42703' || (msg.includes('store_id') && (msg.includes('does not exist') || msg.includes('schema cache') || msg.includes('column')));
+}
+
 /**
  * Converte um registro do banco de dados (snake_case) para a interface Product
  */
 export function mapRowToProduct(row: any): Product {
   return {
     id: String(row.id),
+    storeId: row.store_id ? String(row.store_id).trim() : DEFAULT_STORE_ID,
     name: String(row.name || ''),
     category: row.category || 'Bolsas',
     price: Number(row.price) || 0,
@@ -32,9 +45,10 @@ export function mapRowToProduct(row: any): Product {
 /**
  * Converte a interface Product para o registro do banco de dados (snake_case)
  */
-export function mapProductToRow(product: Product): Record<string, any> {
+export function mapProductToRow(product: Product, fallbackStoreId?: string): Record<string, any> {
   return {
     id: String(product.id).trim(),
+    store_id: normalizeStoreId(product.storeId || fallbackStoreId),
     name: product.name,
     category: product.category,
     price: product.price,
@@ -58,19 +72,35 @@ export function mapProductToRow(product: Product): Record<string, any> {
 }
 
 /**
- * Busca todas as peças cadastradas no Supabase ordenadas pela data de criação
+ * Busca as peças cadastradas no Supabase filtradas por loja (store_id)
  */
-export async function fetchProductsFromSupabase(): Promise<Product[] | null> {
+export async function fetchProductsFromSupabase(storeId?: string): Promise<Product[] | null> {
   const client = getSupabaseClient();
   if (!client) return null;
+
+  const cleanStoreId = normalizeStoreId(storeId);
 
   try {
     const { data, error } = await client
       .from('products')
       .select('*')
+      .eq('store_id', cleanStoreId)
       .order('created_at', { ascending: false });
 
     if (error) {
+      if (isMissingStoreIdColumnError(error)) {
+        // Fallback antes da migração SQL: mantém peças antigas somente na loja principal e isolado ([]) nas demais
+        if (cleanStoreId === DEFAULT_STORE_ID) {
+          const legacy = await client
+            .from('products')
+            .select('*')
+            .order('created_at', { ascending: false });
+          if (!legacy.error && Array.isArray(legacy.data)) {
+            return legacy.data.map(mapRowToProduct);
+          }
+        }
+        return [];
+      }
       console.warn('Erro ao buscar produtos no Supabase:', error.message);
       return null;
     }
@@ -84,19 +114,28 @@ export async function fetchProductsFromSupabase(): Promise<Product[] | null> {
 }
 
 /**
- * Salva ou atualiza uma peça no Supabase (Upsert por ID)
+ * Salva ou atualiza uma peça no Supabase vinculada à sua loja (Upsert por ID)
  */
-export async function upsertProductInSupabase(product: Product): Promise<boolean> {
+export async function upsertProductInSupabase(product: Product, storeId?: string): Promise<boolean> {
   const client = getSupabaseClient();
   if (!client) return false;
 
+  const cleanStoreId = normalizeStoreId(storeId || product.storeId);
+
   try {
-    const row = mapProductToRow(product);
+    const row = mapProductToRow(product, cleanStoreId);
     const { error } = await client
       .from('products')
       .upsert(row, { onConflict: 'id' });
 
     if (error) {
+      if (isMissingStoreIdColumnError(error) && cleanStoreId === DEFAULT_STORE_ID) {
+        const { store_id: _ignored, ...rowWithoutStoreId } = row;
+        const retry = await client
+          .from('products')
+          .upsert(rowWithoutStoreId, { onConflict: 'id' });
+        if (!retry.error) return true;
+      }
       console.error('Erro ao salvar produto no Supabase:', error.message);
       return false;
     }
@@ -108,13 +147,14 @@ export async function upsertProductInSupabase(product: Product): Promise<boolean
 }
 
 /**
- * Exclui uma peça no Supabase pelo ID
+ * Exclui uma peça no Supabase pelo ID, garantindo isolamento por store_id
  */
-export async function deleteProductFromSupabase(productId: string): Promise<boolean> {
+export async function deleteProductFromSupabase(productId: string, storeId?: string): Promise<boolean> {
   const client = getSupabaseClient();
   if (!client) return false;
 
   const cleanId = String(productId).trim();
+  const cleanStoreId = normalizeStoreId(storeId);
   if (!cleanId) return false;
 
   try {
@@ -122,19 +162,33 @@ export async function deleteProductFromSupabase(productId: string): Promise<bool
       .from('products')
       .delete()
       .eq('id', cleanId)
+      .eq('store_id', cleanStoreId)
       .select('id');
 
     if (error) {
+      if (isMissingStoreIdColumnError(error)) {
+        if (cleanStoreId !== DEFAULT_STORE_ID) {
+          // Sem coluna store_id no banco, não exclui peças compartilhadas da loja principal
+          return true;
+        }
+        const retry = await client
+          .from('products')
+          .delete()
+          .eq('id', cleanId)
+          .select('id');
+        return !retry.error;
+      }
       console.error('Erro ao excluir produto no Supabase:', error.message, error.code);
       return false;
     }
 
     if (!data || data.length === 0) {
-      // Confirma se o registro ainda existe (ex: bloqueado por RLS)
+      // Confirma se o registro desta loja ainda existe (ex: bloqueado por RLS)
       const { data: stillExists } = await client
         .from('products')
         .select('id')
         .eq('id', cleanId)
+        .eq('store_id', cleanStoreId)
         .limit(1);
 
       if (stillExists && stillExists.length > 0) {
@@ -151,9 +205,9 @@ export async function deleteProductFromSupabase(productId: string): Promise<bool
 }
 
 /**
- * Envia todas as peças locais em lote para o Supabase (Sincronização / Carga Inicial)
+ * Envia todas as peças locais da loja atual em lote para o Supabase
  */
-export async function bulkUpsertProductsToSupabase(products: Product[]): Promise<{
+export async function bulkUpsertProductsToSupabase(products: Product[], storeId?: string): Promise<{
   success: boolean;
   count: number;
   message: string;
@@ -167,13 +221,29 @@ export async function bulkUpsertProductsToSupabase(products: Product[]): Promise
     };
   }
 
+  const cleanStoreId = normalizeStoreId(storeId);
+  if (!products || products.length === 0) {
+    return {
+      success: true,
+      count: 0,
+      message: 'Nenhuma peça local para enviar desta loja.',
+    };
+  }
+
   try {
-    const rows = products.map(mapProductToRow);
+    const rows = products.map((p) => mapProductToRow(p, cleanStoreId));
     const { error } = await client
       .from('products')
       .upsert(rows, { onConflict: 'id' });
 
     if (error) {
+      if (isMissingStoreIdColumnError(error)) {
+        return {
+          success: false,
+          count: 0,
+          message: 'Falta adicionar a coluna "store_id" no Supabase (execute o Script SQL no SQL Editor antes de sincronizar).',
+        };
+      }
       return {
         success: false,
         count: 0,
@@ -280,15 +350,18 @@ export async function upsertSpecialPromotionInSupabase(
 }
 
 /**
- * Salva um pedido de Mala Delivery no Supabase
+ * Salva um pedido de Mala Delivery no Supabase vinculado à loja
  */
-export async function saveMalaOrderInSupabase(order: MalaOrder): Promise<boolean> {
+export async function saveMalaOrderInSupabase(order: MalaOrder, storeId?: string): Promise<boolean> {
   const client = getSupabaseClient();
   if (!client) return false;
+
+  const cleanStoreId = normalizeStoreId(storeId || order.storeId);
 
   try {
     const row = {
       id: order.id,
+      store_id: cleanStoreId,
       customer_name: order.customerName,
       customer_phone: order.customerPhone,
       delivery_type: order.deliveryType || 'delivery',
@@ -314,6 +387,13 @@ export async function saveMalaOrderInSupabase(order: MalaOrder): Promise<boolean
       .upsert(row, { onConflict: 'id' });
 
     if (error) {
+      if (isMissingStoreIdColumnError(error) && cleanStoreId === DEFAULT_STORE_ID) {
+        const { store_id: _ignored, ...rowWithoutStoreId } = row;
+        const retry = await client
+          .from('mala_orders')
+          .upsert(rowWithoutStoreId, { onConflict: 'id' });
+        if (!retry.error) return true;
+      }
       console.warn('Erro ao registrar pedido no Supabase:', error.message);
       return false;
     }
@@ -324,26 +404,18 @@ export async function saveMalaOrderInSupabase(order: MalaOrder): Promise<boolean
 }
 
 /**
- * Busca todos os pedidos de malas cadastradas no Supabase
+ * Busca os pedidos de malas cadastradas no Supabase filtrados por loja
  */
-export async function fetchMalaOrdersFromSupabase(): Promise<MalaOrder[] | null> {
+export async function fetchMalaOrdersFromSupabase(storeId?: string): Promise<MalaOrder[] | null> {
   const client = getSupabaseClient();
   if (!client) return null;
 
-  try {
-    const { data, error } = await client
-      .from('mala_orders')
-      .select('*')
-      .order('created_at', { ascending: false });
+  const cleanStoreId = normalizeStoreId(storeId);
 
-    if (error) {
-      console.warn('Erro ao buscar pedidos no Supabase:', error.message);
-      return null;
-    }
-
-    if (!data || !Array.isArray(data)) return [];
-    return data.map((row: any) => ({
+  const mapRows = (rows: any[]): MalaOrder[] =>
+    rows.map((row: any) => ({
       id: String(row.id),
+      storeId: row.store_id ? String(row.store_id).trim() : DEFAULT_STORE_ID,
       customerName: String(row.customer_name || ''),
       customerPhone: String(row.customer_phone || ''),
       deliveryType: (row.delivery_type as 'delivery' | 'pickup') || 'delivery',
@@ -364,6 +436,33 @@ export async function fetchMalaOrdersFromSupabase(): Promise<MalaOrder[] | null>
       createdAt: row.created_at ? new Date(row.created_at).toLocaleString('pt-BR') : 'Recentemente',
       returnDeadline: row.return_deadline ? String(row.return_deadline) : undefined,
     }));
+
+  try {
+    const { data, error } = await client
+      .from('mala_orders')
+      .select('*')
+      .eq('store_id', cleanStoreId)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      if (isMissingStoreIdColumnError(error)) {
+        if (cleanStoreId === DEFAULT_STORE_ID) {
+          const legacy = await client
+            .from('mala_orders')
+            .select('*')
+            .order('created_at', { ascending: false });
+          if (!legacy.error && Array.isArray(legacy.data)) {
+            return mapRows(legacy.data);
+          }
+        }
+        return [];
+      }
+      console.warn('Erro ao buscar pedidos no Supabase:', error.message);
+      return null;
+    }
+
+    if (!data || !Array.isArray(data)) return [];
+    return mapRows(data);
   } catch (err) {
     console.warn('Exceção ao buscar pedidos no Supabase:', err);
     return null;
@@ -375,18 +474,29 @@ export async function fetchMalaOrdersFromSupabase(): Promise<MalaOrder[] | null>
  */
 export async function updateOrderStatusInSupabase(
   orderId: string, 
-  newStatus: MalaOrder['status']
+  newStatus: MalaOrder['status'],
+  storeId?: string
 ): Promise<boolean> {
   const client = getSupabaseClient();
   if (!client) return false;
+
+  const cleanStoreId = normalizeStoreId(storeId);
 
   try {
     const { error } = await client
       .from('mala_orders')
       .update({ status: newStatus, updated_at: new Date().toISOString() })
-      .eq('id', orderId);
+      .eq('id', orderId)
+      .eq('store_id', cleanStoreId);
 
     if (error) {
+      if (isMissingStoreIdColumnError(error) && cleanStoreId === DEFAULT_STORE_ID) {
+        const retry = await client
+          .from('mala_orders')
+          .update({ status: newStatus, updated_at: new Date().toISOString() })
+          .eq('id', orderId);
+        if (!retry.error) return true;
+      }
       console.warn('Erro ao atualizar status do pedido no Supabase:', error.message);
       return false;
     }
@@ -397,19 +507,29 @@ export async function updateOrderStatusInSupabase(
 }
 
 /**
- * Exclui um pedido de mala no Supabase pelo ID
+ * Exclui um pedido de mala no Supabase pelo ID e loja
  */
-export async function deleteMalaOrderFromSupabase(orderId: string): Promise<boolean> {
+export async function deleteMalaOrderFromSupabase(orderId: string, storeId?: string): Promise<boolean> {
   const client = getSupabaseClient();
   if (!client) return false;
+
+  const cleanStoreId = normalizeStoreId(storeId);
 
   try {
     const { error } = await client
       .from('mala_orders')
       .delete()
-      .eq('id', orderId);
+      .eq('id', orderId)
+      .eq('store_id', cleanStoreId);
 
     if (error) {
+      if (isMissingStoreIdColumnError(error) && cleanStoreId === DEFAULT_STORE_ID) {
+        const retry = await client
+          .from('mala_orders')
+          .delete()
+          .eq('id', orderId);
+        if (!retry.error) return true;
+      }
       console.warn('Erro ao excluir pedido no Supabase:', error.message);
       return false;
     }
@@ -422,13 +542,15 @@ export async function deleteMalaOrderFromSupabase(orderId: string): Promise<bool
 /**
  * Inscreve-se nas atualizações em tempo real (Supabase Realtime) da tabela 'products'
  */
-export function subscribeToProductsRealtime(onProductsChange: () => void): () => void {
+export function subscribeToProductsRealtime(onProductsChange: () => void, storeId?: string): () => void {
   const client = getSupabaseClient();
   if (!client) return () => {};
 
+  const cleanStoreId = normalizeStoreId(storeId);
+
   try {
     const channel = client
-      .channel('public:products:changes')
+      .channel(`public:products:changes:${cleanStoreId}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'products' },
@@ -453,13 +575,15 @@ export function subscribeToProductsRealtime(onProductsChange: () => void): () =>
 /**
  * Inscreve-se nas atualizações em tempo real (Supabase Realtime) da tabela 'mala_orders'
  */
-export function subscribeToOrdersRealtime(onOrdersChange: () => void): () => void {
+export function subscribeToOrdersRealtime(onOrdersChange: () => void, storeId?: string): () => void {
   const client = getSupabaseClient();
   if (!client) return () => {};
 
+  const cleanStoreId = normalizeStoreId(storeId);
+
   try {
     const channel = client
-      .channel('public:mala_orders:changes')
+      .channel(`public:mala_orders:changes:${cleanStoreId}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'mala_orders' },

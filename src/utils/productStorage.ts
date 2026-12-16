@@ -6,14 +6,39 @@ export const PRODUCTS_STORAGE_KEY = 'jb_products_catalog';
 export const PRODUCTS_STORAGE_VERSION_KEY = 'jb_products_version';
 export const DELETED_PRODUCTS_STORAGE_KEY = 'jb_deleted_product_ids';
 export const CURRENT_PRODUCTS_VERSION = 'v3_pmg_cm_promos';
+const DEFAULT_STORE_ID = 'jo-bolsas';
+
+function normalizeStoreId(storeId?: string): string {
+  const clean = (storeId || DEFAULT_STORE_ID).trim();
+  return clean || DEFAULT_STORE_ID;
+}
+
+function getStoreStorageKeys(storeId?: string) {
+  const cleanId = normalizeStoreId(storeId);
+  if (cleanId === DEFAULT_STORE_ID) {
+    return {
+      storeId: cleanId,
+      catalogKey: PRODUCTS_STORAGE_KEY,
+      versionKey: PRODUCTS_STORAGE_VERSION_KEY,
+      deletedKey: DELETED_PRODUCTS_STORAGE_KEY,
+    };
+  }
+  return {
+    storeId: cleanId,
+    catalogKey: `${PRODUCTS_STORAGE_KEY}__${cleanId}`,
+    versionKey: `${PRODUCTS_STORAGE_VERSION_KEY}__${cleanId}`,
+    deletedKey: `${DELETED_PRODUCTS_STORAGE_KEY}__${cleanId}`,
+  };
+}
 
 /**
- * Obtém a lista de IDs de produtos explicitamente excluídos pelo usuário.
+ * Obtém a lista de IDs de produtos explicitamente excluídos pelo usuário para a loja atual.
  * Impede que produtos excluídos voltem ao atualizar a página.
  */
-export function getDeletedProductIds(): Set<string> {
+export function getDeletedProductIds(storeId?: string): Set<string> {
   try {
-    const raw = localStorage.getItem(DELETED_PRODUCTS_STORAGE_KEY);
+    const { deletedKey } = getStoreStorageKeys(storeId);
+    const raw = localStorage.getItem(deletedKey);
     if (!raw) return new Set();
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
@@ -26,33 +51,35 @@ export function getDeletedProductIds(): Set<string> {
 }
 
 /**
- * Limpa todos os IDs excluídos locais, permitindo ressincronização total com a nuvem.
+ * Limpa todos os IDs excluídos locais da loja atual, permitindo ressincronização total com a nuvem.
  */
-export function clearAllDeletedProductIds(): void {
+export function clearAllDeletedProductIds(storeId?: string): void {
   try {
-    localStorage.removeItem(DELETED_PRODUCTS_STORAGE_KEY);
+    const { deletedKey } = getStoreStorageKeys(storeId);
+    localStorage.removeItem(deletedKey);
   } catch {
     // ignore
   }
 }
 
 /**
- * Registra um ID como permanentemente excluído no localStorage.
+ * Registra um ID como permanentemente excluído no localStorage da loja atual.
  */
-export function addDeletedProductId(productId: string): void {
+export function addDeletedProductId(productId: string, storeId?: string): void {
   try {
-    const set = getDeletedProductIds();
+    const { deletedKey } = getStoreStorageKeys(storeId);
+    const set = getDeletedProductIds(storeId);
     set.add(String(productId).trim());
-    localStorage.setItem(DELETED_PRODUCTS_STORAGE_KEY, JSON.stringify(Array.from(set)));
+    localStorage.setItem(deletedKey, JSON.stringify(Array.from(set)));
   } catch (err) {
     console.error('Erro ao salvar ID excluído:', err);
   }
 }
 
 /**
- * Desduplica uma lista de produtos por ID garantindo unicidade absoluta.
+ * Desduplica uma lista de produtos por ID garantindo unicidade absoluta e vinculação à loja.
  */
-function deduplicateProducts(list: Product[], deletedIds: Set<string>): Product[] {
+function deduplicateProducts(list: Product[], deletedIds: Set<string>, storeId: string): Product[] {
   const seen = new Set<string>();
   const result: Product[] = [];
   for (const item of list) {
@@ -61,42 +88,44 @@ function deduplicateProducts(list: Product[], deletedIds: Set<string>): Product[
     if (deletedIds.has(cleanId)) continue;
     if (seen.has(cleanId)) continue;
     seen.add(cleanId);
-    result.push(item);
+    result.push({
+      ...item,
+      storeId: item.storeId || storeId,
+    });
   }
   return result;
 }
 
 /**
- * Salva produtos vindos da nuvem Supabase (fonte oficial e soberana).
- * Limpa da lista local de excluídos qualquer ID presente na nuvem e
- * persiste a lista completa no localStorage sem censura de IDs antigos.
+ * Salva produtos vindos da nuvem Supabase para a loja atual.
  */
-export function saveCloudProducts(products: Product[]): void {
+export function saveCloudProducts(products: Product[], storeId?: string): void {
   try {
-    const deleted = getDeletedProductIds();
-    const clean = deduplicateProducts(products, deleted);
+    const keys = getStoreStorageKeys(storeId);
+    const deleted = getDeletedProductIds(keys.storeId);
+    const clean = deduplicateProducts(products, deleted, keys.storeId);
 
     // Persiste no storage local e dispara o evento global
-    localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(clean));
-    localStorage.setItem(PRODUCTS_STORAGE_VERSION_KEY, CURRENT_PRODUCTS_VERSION);
-    window.dispatchEvent(new CustomEvent('jb_products_updated', { detail: clean }));
+    localStorage.setItem(keys.catalogKey, JSON.stringify(clean));
+    localStorage.setItem(keys.versionKey, CURRENT_PRODUCTS_VERSION);
+    window.dispatchEvent(new CustomEvent('jb_products_updated', { detail: { storeId: keys.storeId, products: clean } }));
   } catch (err) {
     console.error('Erro ao salvar produtos da nuvem:', err);
   }
 }
 
 /**
- * Carrega a lista atualizada de produtos do localStorage.
- * Garante que produtos excluídos NÃO voltem e que não haja IDs duplicados.
+ * Carrega a lista atualizada de produtos da loja no localStorage.
+ * Apenas a loja padrão recebe SAMPLE_PRODUCTS iniciais; novas lojas iniciam com catálogo limpo ([]).
  */
-export function getStoredProducts(): Product[] {
+export function getStoredProducts(storeId?: string): Product[] {
   try {
-    const deletedIds = getDeletedProductIds();
-    const version = localStorage.getItem(PRODUCTS_STORAGE_VERSION_KEY);
-    const raw = localStorage.getItem(PRODUCTS_STORAGE_KEY);
+    const keys = getStoreStorageKeys(storeId);
+    const deletedIds = getDeletedProductIds(keys.storeId);
+    const version = localStorage.getItem(keys.versionKey);
+    const raw = localStorage.getItem(keys.catalogKey);
 
     if (!raw || version !== CURRENT_PRODUCTS_VERSION) {
-      // Migração suave: preserva produtos customizados salvos pelo usuário
       let customProducts: Product[] = [];
       if (raw) {
         try {
@@ -108,20 +137,21 @@ export function getStoredProducts(): Product[] {
           // ignore
         }
       }
-      const initialCombined = [...SAMPLE_PRODUCTS, ...customProducts];
-      const initialList = deduplicateProducts(initialCombined, deletedIds);
-      saveStoredProducts(initialList);
-      localStorage.setItem(PRODUCTS_STORAGE_VERSION_KEY, CURRENT_PRODUCTS_VERSION);
+      const baseProducts = keys.storeId === DEFAULT_STORE_ID ? SAMPLE_PRODUCTS : [];
+      const initialCombined = [...baseProducts, ...customProducts];
+      const initialList = deduplicateProducts(initialCombined, deletedIds, keys.storeId);
+      saveStoredProducts(initialList, keys.storeId);
+      localStorage.setItem(keys.versionKey, CURRENT_PRODUCTS_VERSION);
       return initialList;
     }
 
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
-      const cleanList = deduplicateProducts(parsed, deletedIds);
-      return cleanList;
+      return deduplicateProducts(parsed, deletedIds, keys.storeId);
     }
 
-    return deduplicateProducts(SAMPLE_PRODUCTS, deletedIds);
+    const fallback = keys.storeId === DEFAULT_STORE_ID ? SAMPLE_PRODUCTS : [];
+    return deduplicateProducts(fallback, deletedIds, keys.storeId);
   } catch (err) {
     console.error('Erro ao ler produtos do localStorage:', err);
     return [];
@@ -129,86 +159,96 @@ export function getStoredProducts(): Product[] {
 }
 
 /**
- * Salva a lista de produtos no localStorage e emite evento customizado.
+ * Salva a lista de produtos da loja no localStorage e emite evento customizado.
  */
-export function saveStoredProducts(products: Product[]): void {
+export function saveStoredProducts(products: Product[], storeId?: string): void {
   try {
-    const deletedIds = getDeletedProductIds();
-    const clean = deduplicateProducts(products, deletedIds);
-    localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(clean));
-    localStorage.setItem(PRODUCTS_STORAGE_VERSION_KEY, CURRENT_PRODUCTS_VERSION);
-    window.dispatchEvent(new CustomEvent('jb_products_updated', { detail: clean }));
+    const keys = getStoreStorageKeys(storeId);
+    const deletedIds = getDeletedProductIds(keys.storeId);
+    const clean = deduplicateProducts(products, deletedIds, keys.storeId);
+    localStorage.setItem(keys.catalogKey, JSON.stringify(clean));
+    localStorage.setItem(keys.versionKey, CURRENT_PRODUCTS_VERSION);
+    window.dispatchEvent(new CustomEvent('jb_products_updated', { detail: { storeId: keys.storeId, products: clean } }));
   } catch (err) {
     console.error('Erro ao salvar produtos no localStorage:', err);
   }
 }
 
 /**
- * Atualiza um produto específico (substituindo fotos, valores, descrições, tamanhos, medidas CM, etc.).
+ * Atualiza um produto específico da loja atual.
  */
-export function updateStoredProduct(updatedProduct: Product): Product[] {
-  const current = getStoredProducts();
-  const exists = current.some((p) => p.id === updatedProduct.id);
+export function updateStoredProduct(updatedProduct: Product, storeId?: string): Product[] {
+  const cleanStoreId = normalizeStoreId(storeId || updatedProduct.storeId);
+  const scopedProduct: Product = { ...updatedProduct, storeId: cleanStoreId };
+  const current = getStoredProducts(cleanStoreId);
+  const exists = current.some((p) => p.id === scopedProduct.id);
   const nextList = exists
-    ? current.map((p) => (p.id === updatedProduct.id ? updatedProduct : p))
-    : [updatedProduct, ...current];
-  saveStoredProducts(nextList);
+    ? current.map((p) => (p.id === scopedProduct.id ? scopedProduct : p))
+    : [scopedProduct, ...current];
+  saveStoredProducts(nextList, cleanStoreId);
   return nextList;
 }
 
 /**
- * Adiciona um novo produto ao catálogo.
+ * Adiciona um novo produto ao catálogo da loja atual.
  */
-export function addStoredProduct(newProduct: Product): Product[] {
-  // Se o ID estava na lista de excluídos, remove-o de lá
+export function addStoredProduct(newProduct: Product, storeId?: string): Product[] {
+  const keys = getStoreStorageKeys(storeId || newProduct.storeId);
+  const scopedProduct: Product = { ...newProduct, storeId: keys.storeId };
+
+  // Se o ID estava na lista de excluídos da loja, remove-o de lá
   try {
-    const deleted = getDeletedProductIds();
-    if (deleted.has(newProduct.id)) {
-      deleted.delete(newProduct.id);
-      localStorage.setItem(DELETED_PRODUCTS_STORAGE_KEY, JSON.stringify(Array.from(deleted)));
+    const deleted = getDeletedProductIds(keys.storeId);
+    if (deleted.has(scopedProduct.id)) {
+      deleted.delete(scopedProduct.id);
+      localStorage.setItem(keys.deletedKey, JSON.stringify(Array.from(deleted)));
     }
   } catch {
     // ignore
   }
 
-  const current = getStoredProducts();
-  const filtered = current.filter((p) => p.id !== newProduct.id);
-  const nextList = [newProduct, ...filtered];
-  saveStoredProducts(nextList);
+  const current = getStoredProducts(keys.storeId);
+  const filtered = current.filter((p) => p.id !== scopedProduct.id);
+  const nextList = [scopedProduct, ...filtered];
+  saveStoredProducts(nextList, keys.storeId);
   return nextList;
 }
 
 /**
- * Remove com precisão cirúrgica APENAS o produto selecionado do catálogo.
- * O ID é registrado permanentemente para não retornar ao atualizar a página.
+ * Remove com precisão cirúrgica APENAS o produto selecionado do catálogo da loja atual.
  */
-export function deleteStoredProduct(productId: string): Product[] {
-  if (!productId) return getStoredProducts();
+export function deleteStoredProduct(productId: string, storeId?: string): Product[] {
+  if (!productId) return getStoredProducts(storeId);
   const cleanId = String(productId).trim();
+  const cleanStoreId = normalizeStoreId(storeId);
 
-  // 1. Marca permanentemente o ID nos excluídos
-  addDeletedProductId(cleanId);
+  // 1. Marca permanentemente o ID nos excluídos desta loja
+  addDeletedProductId(cleanId, cleanStoreId);
 
   // 2. Filtra estritamente APENAS o produto correspondente
-  const current = getStoredProducts();
+  const current = getStoredProducts(cleanStoreId);
   const nextList = current.filter((p) => String(p.id).trim() !== cleanId);
 
   // 3. Salva a nova lista sem a peça excluída
-  saveStoredProducts(nextList);
+  saveStoredProducts(nextList, cleanStoreId);
   return nextList;
 }
 
 /**
- * Restaura o catálogo para os produtos originais de fábrica.
+ * Restaura o catálogo para os produtos originais de fábrica (apenas loja padrão) ou limpa em lojas secundárias.
  */
-export function resetStoredProducts(): Product[] {
+export function resetStoredProducts(storeId?: string): Product[] {
+  const keys = getStoreStorageKeys(storeId);
   try {
-    localStorage.removeItem(DELETED_PRODUCTS_STORAGE_KEY);
+    localStorage.removeItem(keys.deletedKey);
   } catch {
     // ignore
   }
-  saveStoredProducts(SAMPLE_PRODUCTS);
-  return SAMPLE_PRODUCTS;
+  const initial = keys.storeId === DEFAULT_STORE_ID
+    ? SAMPLE_PRODUCTS.map((p) => ({ ...p, storeId: DEFAULT_STORE_ID }))
+    : [];
+  saveStoredProducts(initial, keys.storeId);
+  return initial;
 }
 
 /**

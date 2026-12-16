@@ -66,14 +66,42 @@ import {
 import { StoreProvider, useStore } from './contexts/StoreContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
+function getOrdersStorageKey(storeId: string): string {
+  return storeId === 'jo-bolsas' ? 'jobolsas_orders' : `jobolsas_orders__${storeId}`;
+}
+
+function getMalaStorageKey(storeId: string): string {
+  return storeId === 'jo-bolsas' ? 'jobolsas_mala_items' : `jobolsas_mala_items__${storeId}`;
+}
+
+function loadStoredOrders(storeId: string): MalaOrder[] {
+  const saved = localStorage.getItem(getOrdersStorageKey(storeId));
+  if (saved) {
+    try {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed)) {
+        const demoIds = new Set(['ML-7842', 'ML-6291']);
+        const cleaned = parsed.filter((o: MalaOrder) => o && !demoIds.has(String(o.id)));
+        if (cleaned.length !== parsed.length) {
+          localStorage.setItem(getOrdersStorageKey(storeId), JSON.stringify(cleaned));
+        }
+        return cleaned;
+      }
+    } catch {}
+  }
+  return [];
+}
+
 function AppContent() {
-  const { currentStore, isDefaultStore, saveStoreConfig } = useStore();
+  const { currentStore, isDefaultStore, hasLoadedCloudStores, saveStoreConfig } = useStore();
+  const activeStoreId = currentStore.id || 'jo-bolsas';
+
   // Store or Stylist Dashboard view
   const [activeView, setActiveView] = useState<'store' | 'dashboard'>('store');
 
-  // Dynamic Products Catalog (Stored in localStorage to persist photo/description/price edits)
+  // Dynamic Products Catalog (Isolado por loja)
   const [products, setProducts] = useState<Product[]>(() => {
-    return getStoredProducts();
+    return getStoredProducts(activeStoreId);
   });
   const [storeEditProduct, setStoreEditProduct] = useState<Product | null>(null);
   const [isStoreEditModalOpen, setIsStoreEditModalOpen] = useState(false);
@@ -134,24 +162,8 @@ function AppContent() {
   // Feedback Toast
   const [addedToastMessage, setAddedToastMessage] = useState<string | null>(null);
 
-  // Pedidos reais da Mala Digital (sem pedidos fictícios iniciais)
-  const [orders, setOrders] = useState<MalaOrder[]>(() => {
-    const saved = localStorage.getItem('jobolsas_orders');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          const demoIds = new Set(['ML-7842', 'ML-6291']);
-          const cleaned = parsed.filter((o: MalaOrder) => o && !demoIds.has(String(o.id)));
-          if (cleaned.length !== parsed.length) {
-            localStorage.setItem('jobolsas_orders', JSON.stringify(cleaned));
-          }
-          return cleaned;
-        }
-      } catch {}
-    }
-    return [];
-  });
+  // Pedidos reais da Mala Digital (isolados por loja)
+  const [orders, setOrders] = useState<MalaOrder[]>(() => loadStoredOrders(activeStoreId));
 
   // Handle Opening Seller Area (Protected by Password/PIN)
   const handleOpenSellerArea = () => {
@@ -343,42 +355,43 @@ function AppContent() {
 
   // Order completed from customer checkout
   const handleOrderSuccess = (newOrder: MalaOrder) => {
+    const scopedOrder: MalaOrder = { ...newOrder, storeId: activeStoreId };
     setOrders((prev) => {
-      const next = [newOrder, ...prev];
-      localStorage.setItem('jobolsas_orders', JSON.stringify(next));
+      const next = [scopedOrder, ...prev];
+      localStorage.setItem(getOrdersStorageKey(activeStoreId), JSON.stringify(next));
       return next;
     });
     if (isSupabaseConfigured()) {
-      saveMalaOrderInSupabase(newOrder);
+      saveMalaOrderInSupabase(scopedOrder, activeStoreId);
     }
 
     // Marca as peças reservadas nesta mala como indisponíveis (inStock = false) para outros clientes
-    const reservedProductIds = new Set(newOrder.items.map((item) => String(item.product.id).trim()));
+    const reservedProductIds = new Set(scopedOrder.items.map((item) => String(item.product.id).trim()));
 
     setProducts((prevProducts) => {
       const updated = prevProducts.map((p) => {
         if (reservedProductIds.has(String(p.id).trim())) {
-          const updatedProd = { ...p, inStock: false };
+          const updatedProd = { ...p, storeId: activeStoreId, inStock: false };
           if (isSupabaseConfigured()) {
-            upsertProductInSupabase(updatedProd);
+            upsertProductInSupabase(updatedProd, activeStoreId);
           }
           return updatedProd;
         }
         return p;
       });
-      saveStoredProducts(updated);
+      saveStoredProducts(updated, activeStoreId);
       return updated;
     });
 
     // Esvazia as peças da mala ao concluir o pedido para que o botão de agendamento feche
     setMalaItems([]);
-    localStorage.removeItem('jobolsas_mala_items');
+    localStorage.removeItem(getMalaStorageKey(activeStoreId));
   };
 
   // Ao concluir o agendamento e clicar em voltar para a loja: fecha tudo e limpa o botão
   const handleAgendamentoConcluded = () => {
     setMalaItems([]);
-    localStorage.removeItem('jobolsas_mala_items');
+    localStorage.removeItem(getMalaStorageKey(activeStoreId));
     setIsAgendamentoOpen(false);
     setIsMalaOpen(false);
     showToast(`Agendamento concluído com sucesso! Sua mala foi reservada por ${currentStore.consultantName || 'nossa consultora'}.`);
@@ -443,11 +456,11 @@ function AppContent() {
   const handleUpdateOrderStatus = (orderId: string, newStatus: MalaOrder['status']) => {
     setOrders((prev) => {
       const next = prev.map((ord) => (ord.id === orderId ? { ...ord, status: newStatus } : ord));
-      localStorage.setItem('jobolsas_orders', JSON.stringify(next));
+      localStorage.setItem(getOrdersStorageKey(activeStoreId), JSON.stringify(next));
       return next;
     });
     if (isSupabaseConfigured()) {
-      updateOrderStatusInSupabase(orderId, newStatus).then((ok) => {
+      updateOrderStatusInSupabase(orderId, newStatus, activeStoreId).then((ok) => {
         if (ok) {
           showToast(`Status da mala ${orderId} atualizado no Supabase!`);
         }
@@ -461,7 +474,7 @@ function AppContent() {
 
     const updatedOrders = orders.filter((o) => o.id !== orderId);
     setOrders(updatedOrders);
-    localStorage.setItem('jobolsas_orders', JSON.stringify(updatedOrders));
+    localStorage.setItem(getOrdersStorageKey(activeStoreId), JSON.stringify(updatedOrders));
 
     // Se solicitado, libera as peças que estavam reservadas nesta mala de volta no estoque
     if (restoreStock && orderToDelete) {
@@ -469,21 +482,21 @@ function AppContent() {
       setProducts((prevProducts) => {
         const updated = prevProducts.map((p) => {
           if (orderItemIds.has(String(p.id).trim())) {
-            const updatedProd = { ...p, inStock: true };
+            const updatedProd = { ...p, storeId: activeStoreId, inStock: true };
             if (isSupabaseConfigured()) {
-              upsertProductInSupabase(updatedProd);
+              upsertProductInSupabase(updatedProd, activeStoreId);
             }
             return updatedProd;
           }
           return p;
         });
-        saveStoredProducts(updated);
+        saveStoredProducts(updated, activeStoreId);
         return updated;
       });
     }
 
     if (isSupabaseConfigured()) {
-      deleteMalaOrderFromSupabase(orderId).then((ok) => {
+      deleteMalaOrderFromSupabase(orderId, activeStoreId).then((ok) => {
         if (ok) {
           showToast(`Mala #${orderId} excluída do banco de dados com sucesso!`);
         } else {
@@ -495,46 +508,52 @@ function AppContent() {
     }
   };
 
-  // Handlers for updating photos, descriptions, and values across the store
+  // Handlers for updating photos, descriptions, and values across the active store
   const handleUpdateProduct = (updated: Product) => {
-    const next = updateStoredProduct(updated);
+    const scopedProduct: Product = { ...updated, storeId: activeStoreId };
+    const next = updateStoredProduct(scopedProduct, activeStoreId);
     setProducts(next);
     // Also update malaItems if the modified item is in the user's bag
     setMalaItems((prev) =>
-      prev.map((item) => (item.product.id === updated.id ? { ...item, product: updated } : item))
+      prev.map((item) => (item.product.id === scopedProduct.id ? { ...item, product: scopedProduct } : item))
     );
     if (isSupabaseConfigured()) {
-      upsertProductInSupabase(updated).then((saved) => {
+      upsertProductInSupabase(scopedProduct, activeStoreId).then((saved) => {
         if (saved) {
-          showToast(`"${updated.name}" atualizado e sincronizado no Supabase!`);
+          showToast(`"${scopedProduct.name}" atualizado e sincronizado no Supabase!`);
         } else {
-          showToast(`"${updated.name}" foi atualizado com sucesso!`);
+          showToast(`"${scopedProduct.name}" foi atualizado localmente.`);
         }
       });
     } else {
-      showToast(`"${updated.name}" foi atualizado com sucesso!`);
+      showToast(`"${scopedProduct.name}" foi atualizado com sucesso!`);
     }
   };
 
   const handleAddProduct = (newProd: Product) => {
-    const next = addStoredProduct(newProd);
+    const uniqueId =
+      newProd.id && !newProd.id.startsWith('prod-custom-')
+        ? newProd.id
+        : `prod-${activeStoreId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const scopedProduct: Product = { ...newProd, id: uniqueId, storeId: activeStoreId };
+    const next = addStoredProduct(scopedProduct, activeStoreId);
     setProducts(next);
     if (isSupabaseConfigured()) {
-      upsertProductInSupabase(newProd).then((saved) => {
+      upsertProductInSupabase(scopedProduct, activeStoreId).then((saved) => {
         if (saved) {
-          showToast(`"${newProd.name}" adicionado e salvo na nuvem Supabase!`);
+          showToast(`"${scopedProduct.name}" adicionado e salvo na nuvem Supabase!`);
         } else {
-          showToast(`"${newProd.name}" foi adicionado ao catálogo!`);
+          showToast(`"${scopedProduct.name}" foi adicionado localmente. Verifique se o Script SQL foi executado no Supabase.`);
         }
       });
     } else {
-      showToast(`"${newProd.name}" foi adicionado ao catálogo!`);
+      showToast(`"${scopedProduct.name}" foi adicionado ao catálogo!`);
     }
   };
 
   const handleDeleteProduct = (productId: string) => {
     const cleanId = String(productId).trim();
-    const next = deleteStoredProduct(cleanId);
+    const next = deleteStoredProduct(cleanId, activeStoreId);
     setProducts(next);
     setMalaItems((prev) => prev.filter((item) => String(item.product.id).trim() !== cleanId));
     if (storeEditProduct && String(storeEditProduct.id).trim() === cleanId) {
@@ -542,7 +561,7 @@ function AppContent() {
       setIsStoreEditModalOpen(false);
     }
     if (isSupabaseConfigured()) {
-      deleteProductFromSupabase(cleanId).then((del) => {
+      deleteProductFromSupabase(cleanId, activeStoreId).then((del) => {
         if (del) {
           showToast('Peça excluída do catálogo e do banco de dados.');
         } else {
@@ -554,14 +573,26 @@ function AppContent() {
     }
   };
 
-  // Sincroniza em tempo real o catálogo de produtos e atualizações de página
+  // Atualiza catálogo local, pedidos e mala ao trocar de loja
+  useEffect(() => {
+    setProducts(getStoredProducts(activeStoreId));
+    setOrders(loadStoredOrders(activeStoreId));
+    setMalaItems([]);
+    setSelectedCategory('Todas');
+    setSelectedStyle('Todos');
+    setSearchQuery('');
+  }, [activeStoreId]);
+
+  // Sincroniza em tempo real o catálogo de produtos e atualizações de página da loja ativa
   useEffect(() => {
     const handleProductsUpdated = (e: Event) => {
-      const customEvent = e as CustomEvent<Product[]>;
-      if (customEvent.detail && Array.isArray(customEvent.detail)) {
-        setProducts(customEvent.detail);
+      const customEvent = e as CustomEvent<{ storeId?: string; products?: Product[] } | Product[]>;
+      if (customEvent.detail && !Array.isArray(customEvent.detail) && customEvent.detail.storeId) {
+        if (customEvent.detail.storeId === activeStoreId && Array.isArray(customEvent.detail.products)) {
+          setProducts(customEvent.detail.products);
+        }
       } else {
-        setProducts(getStoredProducts());
+        setProducts(getStoredProducts(activeStoreId));
       }
     };
     window.addEventListener('jb_products_updated', handleProductsUpdated);
@@ -570,31 +601,36 @@ function AppContent() {
       window.removeEventListener('jb_products_updated', handleProductsUpdated);
       window.removeEventListener('storage', handleProductsUpdated);
     };
-  }, []);
+  }, [activeStoreId]);
 
-  // Carrega catálogo, pedidos e promoções da nuvem Supabase ao iniciar
+  // Carrega catálogo, pedidos e promoções da nuvem Supabase ao iniciar ou mudar de loja
   useEffect(() => {
+    if (!hasLoadedCloudStores) return;
+
+    let isCancelled = false;
+
     const initCloud = async () => {
       if (isSupabaseConfigured()) {
         try {
-          // 1. Produtos (aceita lista vazia caso todos os produtos tenham sido excluídos)
-          const cloudProducts = await fetchProductsFromSupabase();
-          if (cloudProducts !== null) {
-            const deletedIds = getDeletedProductIds();
+          // 1. Produtos da loja ativa (aceita lista vazia caso a loja ainda não tenha peças)
+          const cloudProducts = await fetchProductsFromSupabase(activeStoreId);
+          if (!isCancelled && cloudProducts !== null) {
+            const deletedIds = getDeletedProductIds(activeStoreId);
             const filtered = cloudProducts.filter((p) => !deletedIds.has(String(p.id).trim()));
-            saveCloudProducts(filtered);
+            saveCloudProducts(filtered, activeStoreId);
             setProducts(filtered);
           }
 
-          // 2. Pedidos
-          const cloudOrders = await fetchMalaOrdersFromSupabase();
-          if (cloudOrders && cloudOrders.length > 0) {
+          // 2. Pedidos da loja ativa
+          const cloudOrders = await fetchMalaOrdersFromSupabase(activeStoreId);
+          if (!isCancelled && cloudOrders !== null) {
             setOrders(cloudOrders);
+            localStorage.setItem(getOrdersStorageKey(activeStoreId), JSON.stringify(cloudOrders));
           }
 
           // 3. Promoções e Datas Especiais (mantendo janela de campanhas desativada)
           const cloudPromo = await fetchSpecialPromotionFromSupabase();
-          if (cloudPromo) {
+          if (!isCancelled && cloudPromo) {
             const disabledPromo: SpecialDatePromotion = cloudPromo.isActive
               ? { ...cloudPromo, isActive: false }
               : cloudPromo;
@@ -612,34 +648,35 @@ function AppContent() {
 
     initCloud();
 
-    // Inscreve-se para atualizações em tempo real se o Supabase estiver configurado
+    // Inscreve-se para atualizações em tempo real da loja ativa
     let unsubProducts: (() => void) | null = null;
     let unsubOrders: (() => void) | null = null;
     let unsubPromo: (() => void) | null = null;
 
     if (isSupabaseConfigured()) {
       unsubProducts = subscribeToProductsRealtime(() => {
-        fetchProductsFromSupabase().then((latest) => {
-          if (latest !== null) {
-            const deletedIds = getDeletedProductIds();
+        fetchProductsFromSupabase(activeStoreId).then((latest) => {
+          if (!isCancelled && latest !== null) {
+            const deletedIds = getDeletedProductIds(activeStoreId);
             const filtered = latest.filter((p) => !deletedIds.has(String(p.id).trim()));
-            saveCloudProducts(filtered);
+            saveCloudProducts(filtered, activeStoreId);
             setProducts(filtered);
           }
         });
-      });
+      }, activeStoreId);
 
       unsubOrders = subscribeToOrdersRealtime(() => {
-        fetchMalaOrdersFromSupabase().then((latestOrders) => {
-          if (latestOrders && latestOrders.length > 0) {
+        fetchMalaOrdersFromSupabase(activeStoreId).then((latestOrders) => {
+          if (!isCancelled && latestOrders !== null) {
             setOrders(latestOrders);
+            localStorage.setItem(getOrdersStorageKey(activeStoreId), JSON.stringify(latestOrders));
           }
         });
-      });
+      }, activeStoreId);
 
       unsubPromo = subscribeToPromotionsRealtime(() => {
         fetchSpecialPromotionFromSupabase().then((latestPromo) => {
-          if (latestPromo) {
+          if (!isCancelled && latestPromo) {
             setSpecialCampaign(latestPromo);
             saveStoredSpecialPromotion(latestPromo);
           }
@@ -653,22 +690,23 @@ function AppContent() {
     window.addEventListener('jb_supabase_config_updated', handleConfigChange);
 
     return () => {
+      isCancelled = true;
       if (unsubProducts) unsubProducts();
       if (unsubOrders) unsubOrders();
       if (unsubPromo) unsubPromo();
       window.removeEventListener('jb_supabase_config_updated', handleConfigChange);
     };
-  }, []);
+  }, [activeStoreId, hasLoadedCloudStores]);
 
   const handleProductsUpdatedFromCloud = (cloudProducts: Product[]) => {
-    const deletedIds = getDeletedProductIds();
+    const deletedIds = getDeletedProductIds(activeStoreId);
     const filtered = cloudProducts.filter((p) => !deletedIds.has(String(p.id).trim()));
-    saveCloudProducts(filtered);
+    saveCloudProducts(filtered, activeStoreId);
     setProducts(filtered);
   };
 
   const handleResetProducts = () => {
-    const next = resetStoredProducts();
+    const next = resetStoredProducts(activeStoreId);
     setProducts(next);
     showToast('Catálogo restaurado para o padrão original de fábrica.');
   };
@@ -796,7 +834,17 @@ function AppContent() {
             handleLogoutSeller();
             handleNavigateToStore('Todas');
           }}
-          onCreateOrderByStylist={(newOrder) => setOrders((prev) => [newOrder, ...prev])}
+          onCreateOrderByStylist={(newOrder) => {
+            const scopedOrder: MalaOrder = { ...newOrder, storeId: activeStoreId };
+            setOrders((prev) => {
+              const next = [scopedOrder, ...prev];
+              localStorage.setItem(getOrdersStorageKey(activeStoreId), JSON.stringify(next));
+              return next;
+            });
+            if (isSupabaseConfigured()) {
+              saveMalaOrderInSupabase(scopedOrder, activeStoreId);
+            }
+          }}
           onLogout={handleLogoutSeller}
           currentPin={currentStore.pin || DEFAULT_STORE_PIN}
           onUpdatePin={handleUpdatePin}
@@ -804,7 +852,7 @@ function AppContent() {
           onUpdateProduct={handleUpdateProduct}
           onAddProduct={handleAddProduct}
           onDeleteProduct={handleDeleteProduct}
-          onResetProducts={handleResetProducts}
+          onResetProducts={isDefaultStore ? handleResetProducts : undefined}
           specialCampaign={specialCampaign}
           onSaveSpecialCampaign={handleSaveSpecialCampaign}
           onTestLiveSpecialModal={handleTestLiveSpecialModal}
@@ -963,19 +1011,32 @@ function AppContent() {
 
             {filteredProducts.length === 0 && (
               <div className="text-center py-16 bg-white rounded-2xl border border-[#F0D5DD] p-8 shadow-2xs">
-                <p className="text-sm text-stone-700 font-medium">
-                  Nenhuma peça ou bolsa encontrada para os filtros selecionados.
-                </p>
-                <p className="text-xs text-stone-400 mt-1">
-                  Tente alterar os termos de busca, categoria ou faixa de preço.
-                </p>
-                <button
-                  onClick={handleClearFilters}
-                  className="mt-4 px-4 py-2.5 bg-[#181316] text-[#FAF6F7] rounded-xl text-xs font-semibold hover:bg-[#2A2025] transition-colors cursor-pointer inline-flex items-center gap-2 shadow-xs"
-                >
-                  <RotateCcw className="w-3.5 h-3.5 text-[#F5BAC7]" />
-                  <span>Restaurar todas as peças da coleção</span>
-                </button>
+                {products.length === 0 ? (
+                  <>
+                    <p className="text-sm text-stone-700 font-medium">
+                      Nenhuma peça cadastrada ainda em {currentStore.name}.
+                    </p>
+                    <p className="text-xs text-stone-400 mt-1">
+                      Acesse a Área da Vendedora no topo para cadastrar os produtos exclusivos desta loja.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-sm text-stone-700 font-medium">
+                      Nenhuma peça ou bolsa encontrada para os filtros selecionados.
+                    </p>
+                    <p className="text-xs text-stone-400 mt-1">
+                      Tente alterar os termos de busca, categoria ou faixa de preço.
+                    </p>
+                    <button
+                      onClick={handleClearFilters}
+                      className="mt-4 px-4 py-2.5 bg-[#181316] text-[#FAF6F7] rounded-xl text-xs font-semibold hover:bg-[#2A2025] transition-colors cursor-pointer inline-flex items-center gap-2 shadow-xs"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 text-[#F5BAC7]" />
+                      <span>Restaurar todas as peças da coleção</span>
+                    </button>
+                  </>
+                )}
               </div>
             )}
 

@@ -48,6 +48,7 @@ const SQL_SCHEMA_SCRIPT = `-- ==================================================
 
 CREATE TABLE IF NOT EXISTS public.products (
   id TEXT PRIMARY KEY,
+  store_id TEXT NOT NULL DEFAULT 'jo-bolsas',
   name TEXT NOT NULL,
   category TEXT NOT NULL,
   price NUMERIC(10, 2) NOT NULL,
@@ -71,12 +72,17 @@ CREATE TABLE IF NOT EXISTS public.products (
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS store_id TEXT DEFAULT 'jo-bolsas';
+UPDATE public.products SET store_id = 'jo-bolsas' WHERE store_id IS NULL OR store_id = '';
+
+CREATE INDEX IF NOT EXISTS idx_products_store_id ON public.products (store_id);
 CREATE INDEX IF NOT EXISTS idx_products_category ON public.products (category);
 CREATE INDEX IF NOT EXISTS idx_products_in_stock ON public.products (in_stock);
 CREATE INDEX IF NOT EXISTS idx_products_created_at ON public.products (created_at DESC);
 
 CREATE TABLE IF NOT EXISTS public.mala_orders (
   id TEXT PRIMARY KEY,
+  store_id TEXT NOT NULL DEFAULT 'jo-bolsas',
   customer_name TEXT NOT NULL,
   customer_phone TEXT NOT NULL,
   delivery_type TEXT DEFAULT 'delivery',
@@ -98,6 +104,10 @@ CREATE TABLE IF NOT EXISTS public.mala_orders (
   return_deadline TEXT,
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE public.mala_orders ADD COLUMN IF NOT EXISTS store_id TEXT DEFAULT 'jo-bolsas';
+UPDATE public.mala_orders SET store_id = 'jo-bolsas' WHERE store_id IS NULL OR store_id = '';
+CREATE INDEX IF NOT EXISTS idx_mala_orders_store_id ON public.mala_orders (store_id);
 
 CREATE TABLE IF NOT EXISTS public.special_promotions (
   id TEXT PRIMARY KEY DEFAULT 'active_campaign',
@@ -202,7 +212,7 @@ export const SupabaseSyncManager: React.FC<SupabaseSyncManagerProps> = ({
   onProductsUpdatedFromCloud,
   onShowToast,
 }) => {
-  const { allStores } = useStore();
+  const { currentStore, allStores } = useStore();
   const [config, setConfig] = useState(getSupabaseConfig());
   const [urlInput, setUrlInput] = useState(config.url);
   const [keyInput, setKeyInput] = useState(config.anonKey);
@@ -246,7 +256,7 @@ export const SupabaseSyncManager: React.FC<SupabaseSyncManagerProps> = ({
       }
     }
 
-    const res = await testSupabaseConnection();
+    const res = await testSupabaseConnection(currentStore.id);
     setIsTesting(false);
     setTestResult(res);
 
@@ -287,12 +297,12 @@ export const SupabaseSyncManager: React.FC<SupabaseSyncManagerProps> = ({
     }
 
     setIsSyncingUp(true);
-    const res = await bulkUpsertProductsToSupabase(products);
+    const res = await bulkUpsertProductsToSupabase(products, currentStore.id);
     await bulkUpsertStoresToSupabase(allStores);
     setIsSyncingUp(false);
 
     if (res.success) {
-      onShowToast(`Sucesso! ${res.count} peças e ${allStores.length} lojas salvas na nuvem Supabase.`);
+      onShowToast(`Sucesso! ${res.count} peças de ${currentStore.name} e ${allStores.length} lojas salvas no Supabase.`);
       handleTestConnection();
     } else {
       onShowToast(res.message);
@@ -306,14 +316,16 @@ export const SupabaseSyncManager: React.FC<SupabaseSyncManagerProps> = ({
     }
 
     setIsSyncingDown(true);
-    const cloudList = await fetchProductsFromSupabase();
+    const cloudList = await fetchProductsFromSupabase(currentStore.id);
     setIsSyncingDown(false);
 
-    if (cloudList && cloudList.length > 0) {
+    if (cloudList !== null) {
       onProductsUpdatedFromCloud(cloudList);
-      onShowToast(`${cloudList.length} peças sincronizadas da nuvem com sucesso!`);
-    } else if (cloudList && cloudList.length === 0) {
-      onShowToast('Nenhuma peça encontrada no Supabase. Experimente subir as peças locais!');
+      if (cloudList.length > 0) {
+        onShowToast(`${cloudList.length} peças de ${currentStore.name} sincronizadas da nuvem!`);
+      } else {
+        onShowToast(`A loja ${currentStore.name} ainda não possui peças cadastradas no Supabase.`);
+      }
     } else {
       onShowToast('Falha ao baixar dados do Supabase. Verifique a tabela e credenciais.');
     }

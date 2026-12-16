@@ -135,13 +135,14 @@ export function clearSupabaseConfig(): void {
 }
 
 /**
- * Testa a conexão com o Supabase e verifica se a tabela 'products' existe
+ * Testa a conexão com o Supabase e verifica se a tabela 'products' e o isolamento por 'store_id' estão ativos
  */
-export async function testSupabaseConnection(): Promise<{
+export async function testSupabaseConnection(storeId?: string): Promise<{
   success: boolean;
   message: string;
   count?: number;
   tablesFound?: boolean;
+  hasStoreIsolation?: boolean;
 }> {
   const client = getSupabaseClient();
   if (!client) {
@@ -151,20 +152,37 @@ export async function testSupabaseConnection(): Promise<{
     };
   }
 
+  const cleanStoreId = (storeId || 'jo-bolsas').trim();
+
   try {
-    // Tenta uma consulta simples na tabela products
+    // Primeiro verifica a tabela com isolamento por store_id
     const { data, error, count } = await client
       .from('products')
       .select('id', { count: 'exact', head: false })
+      .eq('store_id', cleanStoreId)
       .limit(5);
 
     if (error) {
       if (error.code === '42P01') {
-        // Tabela não existe ainda
         return {
           success: false,
           tablesFound: false,
           message: 'Conectado com sucesso ao Supabase, mas a tabela "products" ainda não foi criada. Copie o script SQL abaixo, abra o "SQL Editor" no Supabase e clique em "Run".',
+        };
+      }
+      if (error.code === '42703' || error.message?.toLowerCase().includes('store_id')) {
+        // Tabela existe, mas ainda falta executar a atualização da coluna store_id
+        const legacy = await client
+          .from('products')
+          .select('id', { count: 'exact', head: false })
+          .limit(5);
+        const totalLegacy = legacy.count !== null && legacy.count !== undefined ? legacy.count : (legacy.data?.length || 0);
+        return {
+          success: false,
+          tablesFound: true,
+          hasStoreIsolation: false,
+          count: totalLegacy,
+          message: 'Conexão ativa, mas falta adicionar a coluna "store_id" no Supabase para separar o estoque das lojas. Copie o Script SQL abaixo e execute no SQL Editor.',
         };
       }
       if (error.code === '42501' || error.message?.toLowerCase().includes('permission denied')) {
@@ -185,8 +203,9 @@ export async function testSupabaseConnection(): Promise<{
     return {
       success: true,
       tablesFound: true,
+      hasStoreIsolation: true,
       count: totalCount,
-      message: `Conexão bem-sucedida! Tabela "products" ativa com ${totalCount} peça(s) cadastradas.`,
+      message: `Conexão bem-sucedida! Estoque isolado ativo para esta loja (${totalCount} peça(s) cadastrada(s)).`,
     };
   } catch (err: any) {
     return {
