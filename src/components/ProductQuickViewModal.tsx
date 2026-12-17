@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, ShoppingBag, Check, Ruler, Pencil, Flame, Info, Clock, ZoomIn, ZoomOut } from 'lucide-react';
 import { Product } from '../types';
 import { WhatsAppIcon } from './WhatsAppIcon';
-import { buildProductPurchaseWhatsAppLink, STORE_WHATSAPP_DISPLAY, STORE_WHATSAPP_NUMBER, cleanPhoneNumber } from '../utils/whatsappHelper';
+import { buildProductPurchaseWhatsAppLink, getStoreWhatsAppPhone, getStoreWhatsAppDisplay } from '../utils/whatsappHelper';
 import { useStore } from '../contexts/StoreContext';
 
 interface ProductQuickViewModalProps {
@@ -423,11 +423,11 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
                 className="w-full py-3 px-4 text-sm font-semibold bg-[#25D366] hover:bg-[#20ba59] text-white rounded-xl transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer group/wa"
               >
                 <WhatsAppIcon className="w-4 h-4 text-white group-hover/wa:scale-110 transition-transform" />
-                <span>Comprar pelo WhatsApp · {currentStore.whatsappDisplay || STORE_WHATSAPP_DISPLAY}</span>
+                <span>Comprar pelo WhatsApp · {getStoreWhatsAppDisplay(currentStore)}</span>
               </a>
             ) : (
               <a
-                href={`https://wa.me/${cleanPhoneNumber(currentStore.whatsappNumber || STORE_WHATSAPP_NUMBER)}?text=${encodeURIComponent(
+                href={`https://wa.me/${getStoreWhatsAppPhone(currentStore)}?text=${encodeURIComponent(
                   `Olá ${currentStore.consultantName || 'Consultora'}! Vi que a peça "${product.name}" está reservada na mala. Gostaria de entrar na fila de espera caso retorne ou verificar peças parecidas!`
                 )}`}
                 target="_blank"

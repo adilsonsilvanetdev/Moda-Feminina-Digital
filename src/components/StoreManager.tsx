@@ -25,6 +25,7 @@ import { useStore } from '../contexts/StoreContext';
 import { StoreConfig } from '../types';
 import { DEFAULT_STORE_ID, DEFAULT_STORE_PIN } from '../data/defaultStores';
 import { compressLogoFile } from '../utils/productStorage';
+import { getStoreWhatsAppDisplay } from '../utils/whatsappHelper';
 
 interface StoreManagerProps {
   onShowToast?: (message: string) => void;
@@ -302,7 +303,7 @@ export const StoreManager: React.FC<StoreManagerProps> = ({
                 )}
               </div>
               <p className="text-xs text-[#7A6B73] mt-0.5">
-                Vendedora: <strong className="text-[#181316]">{currentStore.consultantName}</strong> · WhatsApp: <strong className="text-[#181316]">{currentStore.whatsappDisplay}</strong> · Cidade: <strong className="text-[#181316]">{currentStore.city || 'Não informada'}</strong>
+                Vendedora: <strong className="text-[#181316]">{currentStore.consultantName}</strong> · WhatsApp: <strong className="text-[#181316]">{getStoreWhatsAppDisplay(currentStore)}</strong> · Cidade: <strong className="text-[#181316]">{currentStore.city || 'Não informada'}</strong>
               </p>
             </div>
           </div>
@@ -372,7 +373,7 @@ export const StoreManager: React.FC<StoreManagerProps> = ({
           </div>
 
           <p className="text-[11px] text-[#7A6B73] leading-snug">
-            💡 <strong>Dica de uso:</strong> Ao abrir este link, todas as mensagens de WhatsApp, pedidos de mala, comprovantes e contatos são direcionados automaticamente para a vendedora <strong>{currentStore.consultantName}</strong> ({currentStore.whatsappDisplay}).
+            💡 <strong>Dica de uso:</strong> Ao abrir este link, todas as mensagens de WhatsApp, pedidos de mala, comprovantes e contatos são direcionados automaticamente para a vendedora <strong>{currentStore.consultantName}</strong> ({getStoreWhatsAppDisplay(currentStore)}).
           </p>
         </div>
 
@@ -705,7 +706,7 @@ export const StoreManager: React.FC<StoreManagerProps> = ({
                         )}
                       </div>
                       <p className="text-xs text-[#7A6B73] mt-0.5">
-                        Consultora: <strong className="text-[#181316]">{st.consultantName}</strong> · WhatsApp: {st.whatsappDisplay}
+                        Consultora: <strong className="text-[#181316]">{st.consultantName}</strong> · WhatsApp: {getStoreWhatsAppDisplay(st)}
                       </p>
                       {st.customDomain ? (
                         <p className="text-[11px] text-emerald-700 font-medium flex items-center gap-1 mt-0.5">

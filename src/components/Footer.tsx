@@ -1,7 +1,7 @@
 import React from 'react';
 import { MessageCircle, MapPin, Clock, CreditCard } from 'lucide-react';
 import { JoBolsasLogo } from './JoBolsasLogo';
-import { STORE_WHATSAPP_NUMBER, STORE_WHATSAPP_DISPLAY, cleanPhoneNumber } from '../utils/whatsappHelper';
+import { getStoreWhatsAppPhone, getStoreWhatsAppDisplay } from '../utils/whatsappHelper';
 import { useStore } from '../contexts/StoreContext';
 
 interface FooterProps {
@@ -32,8 +32,8 @@ const PixIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }
 
 export const Footer: React.FC<FooterProps> = ({ onNavigateToStore, onScrollToPromotions }) => {
   const { currentStore, isDefaultStore } = useStore();
-  const phone = cleanPhoneNumber(currentStore.whatsappNumber || STORE_WHATSAPP_NUMBER);
-  const displayPhone = currentStore.whatsappDisplay || STORE_WHATSAPP_DISPLAY;
+  const phone = getStoreWhatsAppPhone(currentStore);
+  const displayPhone = getStoreWhatsAppDisplay(currentStore);
   const storeName = currentStore.name || 'Jô Bolsas Glamour';
   const consultantName = currentStore.consultantName || 'Josy';
   const addressLine = currentStore.address || 'Rua: Dr José Ranieri N 5-28';

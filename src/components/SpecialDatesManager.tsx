@@ -31,7 +31,8 @@ import {
   saveStoredSpecialPromotion 
 } from '../utils/specialDatesStorage';
 import { PromotionalSpecialModal } from './PromotionalSpecialModal';
-import { STORE_WHATSAPP_DISPLAY } from '../utils/whatsappHelper';
+import { getStoreWhatsAppDisplay } from '../utils/whatsappHelper';
+import { useStore } from '../contexts/StoreContext';
 
 interface SpecialDatesManagerProps {
   currentCampaign: SpecialDatePromotion;
@@ -66,6 +67,7 @@ export const SpecialDatesManager: React.FC<SpecialDatesManagerProps> = ({
   onSaveCampaign,
   onTestLiveModal,
 }) => {
+  const { currentStore } = useStore();
   // Form draft state
   const [formData, setFormData] = useState<SpecialDatePromotion>({ ...currentCampaign });
   const [saveSuccessMessage, setSaveSuccessMessage] = useState<string | null>(null);
@@ -527,7 +529,7 @@ export const SpecialDatesManager: React.FC<SpecialDatesManagerProps> = ({
 
               <div>
                 <label className="block text-xs font-bold text-[#181316] mb-1">
-                  Mensagem Automática para o WhatsApp da Josy ({STORE_WHATSAPP_DISPLAY})
+                  Mensagem Automática para o WhatsApp da {currentStore.consultantName || 'Consultora'} ({getStoreWhatsAppDisplay(currentStore)})
                 </label>
                 <textarea
                   value={formData.whatsappMessage || ''}

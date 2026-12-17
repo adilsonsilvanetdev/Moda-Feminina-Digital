@@ -33,7 +33,7 @@ import {
   setSpecialPromotionDismissedInSession 
 } from './utils/specialDatesStorage';
 import { PromotionalSpecialModal } from './components/PromotionalSpecialModal';
-import { STORE_WHATSAPP_DISPLAY, STORE_WHATSAPP_NUMBER, cleanPhoneNumber } from './utils/whatsappHelper';
+import { getStoreWhatsAppDisplay, getStoreWhatsAppPhone } from './utils/whatsappHelper';
 import { EditProductModal } from './components/EditProductModal';
 import { isSupabaseConfigured } from './services/supabaseClient';
 import { 
@@ -1194,7 +1194,7 @@ function AppContent() {
                       Venda Direta · Envio ou Balcão
                     </span>
                     <span className="text-[11px] font-bold text-[#0d6832] bg-[#E3F9E9] px-2.5 py-0.5 rounded-full border border-[#B7F0C7]">
-                      {currentStore.whatsappDisplay || STORE_WHATSAPP_DISPLAY}
+                      {getStoreWhatsAppDisplay(currentStore)}
                     </span>
                   </div>
                   <h3 className="font-editorial text-xl sm:text-2xl font-medium text-[#181316]">
@@ -1210,7 +1210,7 @@ function AppContent() {
                 <div className="pt-3.5 mt-3.5 border-t border-[#DDF4E4] flex items-center justify-between text-xs text-[#2F523B]">
                   <span>Parcelamento em até 3x sem juros ou à vista</span>
                   <a
-                    href={`https://wa.me/${cleanPhoneNumber(currentStore.whatsappNumber || STORE_WHATSAPP_NUMBER)}?text=${encodeURIComponent(`Olá ${currentStore.consultantName || 'Consultora'}! Gostaria de consultar os produtos da loja ${currentStore.name}.`)}`}
+                    href={`https://wa.me/${getStoreWhatsAppPhone(currentStore)}?text=${encodeURIComponent(`Olá ${currentStore.consultantName || 'Consultora'}! Gostaria de consultar os produtos da loja ${currentStore.name}.`)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="font-semibold text-[#0d6832] hover:underline flex items-center gap-1 cursor-pointer"

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { WhatsAppIcon } from './WhatsAppIcon';
-import { STORE_WHATSAPP_NUMBER, STORE_WHATSAPP_DISPLAY, cleanPhoneNumber } from '../utils/whatsappHelper';
+import { getStoreWhatsAppPhone, getStoreWhatsAppDisplay } from '../utils/whatsappHelper';
 import { useStore } from '../contexts/StoreContext';
 
 interface FloatingWhatsAppButtonProps {
@@ -13,8 +13,8 @@ export const FloatingWhatsAppButton: React.FC<FloatingWhatsAppButtonProps> = ({
   const [isHovered, setIsHovered] = useState(false);
   const { currentStore } = useStore();
 
-  const phone = cleanPhoneNumber(currentStore.whatsappNumber || STORE_WHATSAPP_NUMBER);
-  const displayPhone = currentStore.whatsappDisplay || STORE_WHATSAPP_DISPLAY;
+  const phone = getStoreWhatsAppPhone(currentStore);
+  const displayPhone = getStoreWhatsAppDisplay(currentStore);
   const storeName = currentStore.name || 'Jô Bolsas Glamour';
   const consultantName = currentStore.consultantName || 'Josy';
 

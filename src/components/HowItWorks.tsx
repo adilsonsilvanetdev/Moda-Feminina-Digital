@@ -1,6 +1,6 @@
 import React from 'react';
 import { ShoppingBag, Sparkles, Home, CheckCircle2, MessageCircle } from 'lucide-react';
-import { STORE_WHATSAPP_NUMBER, cleanPhoneNumber } from '../utils/whatsappHelper';
+import { getStoreWhatsAppPhone } from '../utils/whatsappHelper';
 import { useStore } from '../contexts/StoreContext';
 
 interface HowItWorksProps {
@@ -13,7 +13,7 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({ onExploreCatalog }) => {
   const consultantName = currentStore.consultantName || 'Consultora';
   const trialHours = currentStore.trialHours || 48;
   const maxItems = currentStore.maxMalaItems || 15;
-  const targetPhone = cleanPhoneNumber(currentStore.whatsappNumber || STORE_WHATSAPP_NUMBER);
+  const targetPhone = getStoreWhatsAppPhone(currentStore);
 
   const steps = [
     {

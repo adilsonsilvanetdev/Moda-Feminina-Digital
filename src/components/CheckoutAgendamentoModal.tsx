@@ -1,7 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { X, Calendar, Clock, MapPin, CheckCircle2, MessageCircle, ShieldCheck, ArrowRight, Sparkles, Send, Copy, ExternalLink, Store } from 'lucide-react';
 import { MalaItem, MalaOrder } from '../types';
-import { buildClientConfirmationWhatsAppLink, buildStoreConciergeWhatsAppLink, buildClientToStoreWhatsAppLink, getClientToStoreOrderPlainText, STORE_WHATSAPP_DISPLAY, cleanPhoneNumber, getClientOrderPlainText } from '../utils/whatsappHelper';
+import {
+  buildClientConfirmationWhatsAppLink,
+  buildStoreConciergeWhatsAppLink,
+  buildClientToStoreWhatsAppLink,
+  getClientToStoreOrderPlainText,
+  getStoreWhatsAppDisplay,
+} from '../utils/whatsappHelper';
 import { useStore } from '../contexts/StoreContext';
 
 interface CheckoutAgendamentoModalProps {
@@ -34,7 +40,7 @@ export const CheckoutAgendamentoModal: React.FC<CheckoutAgendamentoModalProps> =
     number: '',
     complement: '',
     neighborhood: '',
-    city: currentStore.city || 'Bauru - SP',
+    city: currentStore.city || '',
     cep: '',
     date: new Date(Date.now() + 86400000).toISOString().split('T')[0], // Tomorrow
     timeSlot: 'Manhã (09h às 13h)' as MalaOrder['scheduledTimeSlot'],
@@ -468,7 +474,7 @@ export const CheckoutAgendamentoModal: React.FC<CheckoutAgendamentoModalProps> =
                 className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold transition-colors flex items-center justify-center gap-2 shadow-md cursor-pointer group"
               >
                 <MessageCircle className="w-5 h-5 text-emerald-100 group-hover:scale-110 transition-transform" />
-                <span>Enviar Mala para o WhatsApp da Loja ({STORE_WHATSAPP_DISPLAY})</span>
+                <span>Enviar Mala para o WhatsApp da Loja ({getStoreWhatsAppDisplay(currentStore)})</span>
                 <ExternalLink className="w-4 h-4 text-emerald-100" />
               </a>
 

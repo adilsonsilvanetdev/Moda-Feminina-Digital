@@ -12,8 +12,9 @@ import {
   Clock
 } from 'lucide-react';
 import { SpecialDatePromotion, SpecialDateTheme } from '../types';
-import { STORE_WHATSAPP_NUMBER } from '../utils/whatsappHelper';
+import { getStoreWhatsAppPhone } from '../utils/whatsappHelper';
 import { WhatsAppIcon } from './WhatsAppIcon';
+import { useStore } from '../contexts/StoreContext';
 
 interface PromotionalSpecialModalProps {
   campaign: SpecialDatePromotion;
@@ -145,6 +146,7 @@ export const PromotionalSpecialModal: React.FC<PromotionalSpecialModalProps> = (
   onOpenWhatsApp,
   isPreview = false,
 }) => {
+  const { currentStore } = useStore();
   const [copiedCoupon, setCopiedCoupon] = useState(false);
 
   // Fechar com tecla ESC
@@ -184,10 +186,12 @@ export const PromotionalSpecialModal: React.FC<PromotionalSpecialModalProps> = (
     if (onOpenWhatsApp) {
       onOpenWhatsApp(campaign.whatsappMessage);
     } else {
-      const msg = campaign.whatsappMessage || `Olá Josy! Vi o especial de ${campaign.name} no site da Jô Bolsas e quero garantir minha reserva!`;
+      const storeName = (currentStore.name || 'Nossa Loja').toUpperCase();
+      const consultantName = currentStore.consultantName || 'Consultora';
+      const msg = campaign.whatsappMessage || `Olá ${consultantName}! Vi o especial de ${campaign.name} no site da ${currentStore.name || 'loja'} e quero garantir minha reserva!`;
       const couponPart = campaign.couponCode ? `\n🏷️ Cupom: *${campaign.couponCode}*` : '';
-      const text = `✨ *JÔ BOLSAS GLAMOUR* ✨\n🌟 *${campaign.badge}*\n\n${msg}${couponPart}`;
-      window.open(`https://wa.me/${STORE_WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`, '_blank');
+      const text = `✨ *${storeName}* ✨\n🌟 *${campaign.badge}*\n\n${msg}${couponPart}`;
+      window.open(`https://wa.me/${getStoreWhatsAppPhone(currentStore)}?text=${encodeURIComponent(text)}`, '_blank');
     }
     if (!isPreview) {
       onClose();

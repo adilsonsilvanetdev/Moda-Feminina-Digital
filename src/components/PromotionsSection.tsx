@@ -2,7 +2,7 @@ import React from 'react';
 import { Flame, Sparkles, Tag, ShoppingBag, ArrowRight, Clock } from 'lucide-react';
 import { Product } from '../types';
 import { WhatsAppIcon } from './WhatsAppIcon';
-import { buildProductPurchaseWhatsAppLink, STORE_WHATSAPP_NUMBER, cleanPhoneNumber } from '../utils/whatsappHelper';
+import { buildProductPurchaseWhatsAppLink, getStoreWhatsAppPhone } from '../utils/whatsappHelper';
 import { useStore } from '../contexts/StoreContext';
 
 interface PromotionsSectionProps {
@@ -25,7 +25,7 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
   const consultantName = currentStore.consultantName || 'Consultora';
   const storeCity = currentStore.city || 'sua região';
   const trialHours = currentStore.trialHours || 48;
-  const targetPhone = cleanPhoneNumber(currentStore.whatsappNumber || STORE_WHATSAPP_NUMBER);
+  const targetPhone = getStoreWhatsAppPhone(currentStore);
 
   // Filtra produtos especiais marcados como promoção ou com preço original superior
   const promoProducts = products.filter(

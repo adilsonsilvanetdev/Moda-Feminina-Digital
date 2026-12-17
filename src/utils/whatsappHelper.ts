@@ -20,6 +20,37 @@ export function cleanPhoneNumber(rawPhone: string, fallbackPhone = STORE_WHATSAP
   return digits || fallbackPhone;
 }
 
+export function formatPhoneDisplay(rawPhone?: string): string {
+  if (!rawPhone) return '';
+  const trimmed = rawPhone.trim();
+  if (/[()\-\s]/.test(trimmed)) return trimmed;
+  const digits = trimmed.replace(/\D/g, '');
+  const local =
+    digits.startsWith('55') && (digits.length === 12 || digits.length === 13)
+      ? digits.slice(2)
+      : digits;
+  if (local.length === 11) {
+    return `(${local.slice(0, 2)}) ${local.slice(2, 7)}-${local.slice(7)}`;
+  }
+  if (local.length === 10) {
+    return `(${local.slice(0, 2)}) ${local.slice(2, 6)}-${local.slice(6)}`;
+  }
+  return trimmed;
+}
+
+export function getStoreWhatsAppPhone(store?: Partial<StoreConfig>): string {
+  const raw = store?.whatsappNumber?.trim() || store?.whatsappDisplay?.trim() || '';
+  return raw ? cleanPhoneNumber(raw) : STORE_WHATSAPP_NUMBER;
+}
+
+export function getStoreWhatsAppDisplay(store?: Partial<StoreConfig>): string {
+  const rawDisplay = store?.whatsappDisplay?.trim();
+  if (rawDisplay) return formatPhoneDisplay(rawDisplay);
+  const rawNumber = store?.whatsappNumber?.trim();
+  if (rawNumber) return formatPhoneDisplay(rawNumber);
+  return STORE_WHATSAPP_DISPLAY;
+}
+
 /**
  * Link para COMPRA DIRETA de uma peça específica pelo WhatsApp da loja
  */
@@ -30,7 +61,7 @@ export function buildProductPurchaseWhatsAppLink(
 ): string {
   const storeName = (store?.name || 'JÔ BOLSAS GLAMOUR').toUpperCase();
   const consultantName = store?.consultantName || 'Josy';
-  const targetPhone = cleanPhoneNumber(store?.whatsappNumber || STORE_WHATSAPP_NUMBER);
+  const targetPhone = getStoreWhatsAppPhone(store);
 
   const isBagOrWallet =
     product.category.toLowerCase().includes('bolsa') ||
@@ -75,7 +106,7 @@ export function buildProductConsultationWhatsAppLink(
 ): string {
   const storeName = (store?.name || 'JÔ BOLSAS GLAMOUR').toUpperCase();
   const consultantName = store?.consultantName || 'Josy';
-  const targetPhone = cleanPhoneNumber(store?.whatsappNumber || STORE_WHATSAPP_NUMBER);
+  const targetPhone = getStoreWhatsAppPhone(store);
   const priceFormatted = product.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
 
   const text = [
@@ -98,9 +129,12 @@ export function getClientOrderPlainText(
   const storeName = (store?.name || 'JÔ BOLSAS GLAMOUR').toUpperCase();
   const consultantName = store?.consultantName || 'Josy';
   const trialHours = store?.trialHours || 48;
-  const storeLocation = store?.address && store?.city
-    ? `${store.name || 'Loja física'} - ${store.address}, ${store.city}`
-    : 'Jô Bolsas Glamour - Rua: Dr José Ranieri N 5-28, Bauru - SP';
+  const storeLocationParts = [store?.address, store?.city].filter(Boolean);
+  const storeLocation = storeLocationParts.length > 0
+    ? `${store?.name || 'Loja física'} - ${storeLocationParts.join(', ')}`
+    : store?.name
+      ? `${store.name} (Loja física)`
+      : 'Jô Bolsas Glamour - Rua: Dr José Ranieri N 5-28, Bauru - SP';
 
   const itemsList = order.items.map((item, idx) => {
     const p = item.product;
@@ -159,9 +193,12 @@ export function getClientToStoreOrderPlainText(
   const storeName = (store?.name || 'JÔ BOLSAS GLAMOUR').toUpperCase();
   const consultantName = store?.consultantName || 'Josy';
   const trialHours = store?.trialHours || 48;
-  const storeLocation = store?.address && store?.city
-    ? `${store.name || 'Loja física'} - ${store.address}, ${store.city}`
-    : 'Jô Bolsas Glamour - Rua: Dr José Ranieri N 5-28, Bauru - SP';
+  const storeLocationParts = [store?.address, store?.city].filter(Boolean);
+  const storeLocation = storeLocationParts.length > 0
+    ? `${store?.name || 'Loja física'} - ${storeLocationParts.join(', ')}`
+    : store?.name
+      ? `${store.name} (Loja física)`
+      : 'Jô Bolsas Glamour - Rua: Dr José Ranieri N 5-28, Bauru - SP';
 
   const itemsList = order.items.map((item, idx) => {
     const p = item.product;
@@ -216,7 +253,7 @@ export function buildClientToStoreWhatsAppLink(
   order: MalaOrder,
   store?: Partial<StoreConfig>
 ): string {
-  const targetPhone = cleanPhoneNumber(store?.whatsappNumber || STORE_WHATSAPP_NUMBER);
+  const targetPhone = getStoreWhatsAppPhone(store);
   const text = getClientToStoreOrderPlainText(order, store);
   return `https://wa.me/${targetPhone}?text=${encodeURIComponent(text)}`;
 }
@@ -244,9 +281,12 @@ export function getStylistOrderPlainText(
   const storeName = (store?.name || 'JÔ BOLSAS GLAMOUR').toUpperCase();
   const consultantName = store?.consultantName || 'Josy';
   const trialHours = store?.trialHours || 48;
-  const storeLocation = store?.address && store?.city
-    ? `${store.name || 'Loja física'} - ${store.address}, ${store.city}`
-    : 'Jô Bolsas Glamour - Rua: Dr José Ranieri N 5-28, Bauru - SP';
+  const storeLocationParts = [store?.address, store?.city].filter(Boolean);
+  const storeLocation = storeLocationParts.length > 0
+    ? `${store?.name || 'Loja física'} - ${storeLocationParts.join(', ')}`
+    : store?.name
+      ? `${store.name} (Loja física)`
+      : 'Jô Bolsas Glamour - Rua: Dr José Ranieri N 5-28, Bauru - SP';
 
   const itemsList = order.items.map((item, idx) => {
     const p = item.product;
@@ -324,7 +364,7 @@ export function buildStoreConciergeWhatsAppLink(
   order?: MalaOrder,
   store?: Partial<StoreConfig>
 ): string {
-  const storePhone = cleanPhoneNumber(store?.whatsappNumber || STORE_WHATSAPP_NUMBER);
+  const storePhone = getStoreWhatsAppPhone(store);
   const storeName = store?.name || 'Jô Bolsas Glamour';
   const consultantName = store?.consultantName || 'Josy';
 
