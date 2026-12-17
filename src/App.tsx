@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
 import { HowItWorks } from './components/HowItWorks';
@@ -15,7 +15,7 @@ import { SellerAuthModal } from './components/SellerAuthModal';
 import { WhatsAppIcon } from './components/WhatsAppIcon';
 
 import { Product, MalaItem, MalaOrder, SpecialDatePromotion, PanelAuthRole } from './types';
-import { SAMPLE_PRODUCTS, MAX_MALA_ITEMS } from './data/products';
+import { MAX_MALA_ITEMS } from './data/products';
 import { DEFAULT_STORE_PIN } from './data/defaultStores';
 import { 
   getStoredProducts, 
@@ -25,8 +25,7 @@ import {
   addStoredProduct, 
   deleteStoredProduct, 
   getDeletedProductIds,
-  getProductsCatalogStorageKey,
-  resetStoredProducts 
+  getProductsCatalogStorageKey
 } from './utils/productStorage';
 import { 
   getStoredSpecialPromotion, 
@@ -104,6 +103,8 @@ function AppContent() {
   const [products, setProducts] = useState<Product[]>(() => {
     return getStoredProducts(activeStoreId);
   });
+  const [isLoadingCloudCatalog, setIsLoadingCloudCatalog] = useState<boolean>(() => isSupabaseConfigured());
+  const prevViewRef = useRef<'store' | 'dashboard'>(activeView);
   const [storeEditProduct, setStoreEditProduct] = useState<Product | null>(null);
   const [isStoreEditModalOpen, setIsStoreEditModalOpen] = useState(false);
 
@@ -622,6 +623,9 @@ function AppContent() {
 
     const initCloud = async () => {
       if (isSupabaseConfigured()) {
+        if (!isCancelled) {
+          setIsLoadingCloudCatalog(true);
+        }
         try {
           // 1. Produtos da loja ativa (aceita lista vazia caso a loja ainda não tenha peças)
           const cloudProducts = await fetchProductsFromSupabase(activeStoreId);
@@ -653,7 +657,13 @@ function AppContent() {
           }
         } catch (err) {
           console.warn('Erro ao carregar dados do Supabase na inicialização:', err);
+        } finally {
+          if (!isCancelled) {
+            setIsLoadingCloudCatalog(false);
+          }
         }
+      } else {
+        setIsLoadingCloudCatalog(false);
       }
     };
 
@@ -709,9 +719,14 @@ function AppContent() {
     };
   }, [activeStoreId, hasLoadedCloudStores]);
 
-  // Ao sair do painel ou clicar em "Acesse a Loja", garante ressincronização silenciosa da vitrine com o Supabase
+  // Ao sair do painel ('dashboard' -> 'store'), garante ressincronização silenciosa da vitrine com o Supabase
   useEffect(() => {
-    if (activeView !== 'store' || !hasLoadedCloudStores || !isSupabaseConfigured()) return;
+    const wasInDashboard = prevViewRef.current === 'dashboard';
+    prevViewRef.current = activeView;
+
+    if (!wasInDashboard || activeView !== 'store' || !hasLoadedCloudStores || !isSupabaseConfigured()) {
+      return;
+    }
 
     let isCancelled = false;
     fetchProductsFromSupabase(activeStoreId)
@@ -737,12 +752,6 @@ function AppContent() {
     const filtered = cloudProducts.filter((p) => !deletedIds.has(String(p.id).trim()));
     saveCloudProducts(filtered, activeStoreId);
     setProducts(filtered);
-  };
-
-  const handleResetProducts = () => {
-    const next = resetStoredProducts(activeStoreId);
-    setProducts(next);
-    showToast('Catálogo restaurado para o padrão original de fábrica.');
   };
 
   const handleOpenStoreEdit = (product: Product) => {
@@ -886,7 +895,6 @@ function AppContent() {
           onUpdateProduct={handleUpdateProduct}
           onAddProduct={handleAddProduct}
           onDeleteProduct={handleDeleteProduct}
-          onResetProducts={isDefaultStore ? handleResetProducts : undefined}
           specialCampaign={specialCampaign}
           onSaveSpecialCampaign={handleSaveSpecialCampaign}
           onTestLiveSpecialModal={handleTestLiveSpecialModal}
@@ -1046,14 +1054,25 @@ function AppContent() {
             {filteredProducts.length === 0 && (
               <div className="text-center py-16 bg-white rounded-2xl border border-[#F0D5DD] p-8 shadow-2xs">
                 {products.length === 0 ? (
-                  <>
-                    <p className="text-sm text-stone-700 font-medium">
-                      Nenhuma peça cadastrada ainda em {currentStore.name}.
-                    </p>
-                    <p className="text-xs text-stone-400 mt-1">
-                      Acesse a Área da Vendedora no topo para cadastrar os produtos exclusivos desta loja.
-                    </p>
-                  </>
+                  isLoadingCloudCatalog ? (
+                    <>
+                      <p className="text-sm text-stone-700 font-medium">
+                        Carregando catálogo oficial de {currentStore.name}...
+                      </p>
+                      <p className="text-xs text-stone-400 mt-1">
+                        Sincronizando peças diretamente com o banco de dados.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-sm text-stone-700 font-medium">
+                        Nenhuma peça cadastrada ainda em {currentStore.name}.
+                      </p>
+                      <p className="text-xs text-stone-400 mt-1">
+                        Acesse a Área da Vendedora no topo para cadastrar os produtos exclusivos desta loja.
+                      </p>
+                    </>
+                  )
                 ) : (
                   <>
                     <p className="text-sm text-stone-700 font-medium">

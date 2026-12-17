@@ -1,5 +1,4 @@
 import { Product } from '../types';
-import { SAMPLE_PRODUCTS } from '../data/products';
 import { isSupabaseConfigured } from '../services/supabaseClient';
 
 export const PRODUCTS_STORAGE_KEY = 'jb_products_catalog';
@@ -172,6 +171,7 @@ export function getStoredProducts(storeId?: string): Product[] {
 
     const version = localStorage.getItem(keys.versionKey);
     const raw = localStorage.getItem(keys.catalogKey);
+    const cloudMode = isSupabaseConfigured();
 
     if (!raw || version !== CURRENT_PRODUCTS_VERSION) {
       let customProducts: Product[] = [];
@@ -185,15 +185,19 @@ export function getStoredProducts(storeId?: string): Product[] {
           // ignore
         }
       }
-      const baseProducts = keys.storeId === DEFAULT_STORE_ID ? SAMPLE_PRODUCTS : [];
-      const initialCombined = [...baseProducts, ...customProducts];
-      const initialList = deduplicateProducts(initialCombined, deletedIds, keys.storeId);
 
-      // Para lojas secundárias com Supabase ativo, não grava "[]" vazio como cache permanente antes da nuvem carregar
-      if (keys.storeId === DEFAULT_STORE_ID || !isSupabaseConfigured()) {
-        memoryCatalogCache.set(keys.storeId, initialList);
-        persistCatalogToLocalStorage(keys, initialList);
+      // Quando o Supabase está conectado, o banco na nuvem é a fonte oficial da loja:
+      // nunca injeta peças fictícias (SAMPLE_PRODUCTS) caso o cache local tenha sido limpo ou excedido 5MB.
+      if (cloudMode) {
+        return customProducts.length > 0
+          ? deduplicateProducts(customProducts, deletedIds, keys.storeId)
+          : [];
       }
+
+      const initialList = deduplicateProducts(customProducts, deletedIds, keys.storeId);
+
+      memoryCatalogCache.set(keys.storeId, initialList);
+      persistCatalogToLocalStorage(keys, initialList);
       return initialList;
     }
 
@@ -204,10 +208,7 @@ export function getStoredProducts(storeId?: string): Product[] {
       return cleanParsed;
     }
 
-    const fallback = keys.storeId === DEFAULT_STORE_ID ? SAMPLE_PRODUCTS : [];
-    const cleanFallback = deduplicateProducts(fallback, deletedIds, keys.storeId);
-    memoryCatalogCache.set(keys.storeId, cleanFallback);
-    return cleanFallback;
+    return [];
   } catch (err) {
     console.error('Erro ao ler produtos do localStorage:', err);
     return memoryCatalogCache.get(normalizeStoreId(storeId)) || [];
@@ -297,9 +298,7 @@ export function resetStoredProducts(storeId?: string): Product[] {
   } catch {
     // ignore
   }
-  const initial = keys.storeId === DEFAULT_STORE_ID
-    ? SAMPLE_PRODUCTS.map((p) => ({ ...p, storeId: DEFAULT_STORE_ID }))
-    : [];
+  const initial: Product[] = [];
   saveStoredProducts(initial, keys.storeId);
   return initial;
 }

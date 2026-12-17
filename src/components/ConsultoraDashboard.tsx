@@ -7,7 +7,7 @@ import {
   Image as ImageIcon
 } from 'lucide-react';
 import { MalaOrder, MalaItem, Product, SpecialDatePromotion, PanelAuthRole } from '../types';
-import { SAMPLE_PRODUCTS, MAX_MALA_ITEMS } from '../data/products';
+import { MAX_MALA_ITEMS } from '../data/products';
 import { 
   buildStylistToClientWhatsAppLink, 
   getStylistOrderPlainText, 
@@ -54,7 +54,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
   onLogout,
   currentPin = 'josy2026',
   onUpdatePin,
-  products = SAMPLE_PRODUCTS,
+  products = [],
   onUpdateProduct,
   onAddProduct,
   onDeleteProduct,

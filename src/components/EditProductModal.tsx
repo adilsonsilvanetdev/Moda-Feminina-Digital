@@ -1,11 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { 
   X, Upload, Link as LinkIcon, Sparkles, Check, 
-  Trash2, AlertCircle, RefreshCw, Image as ImageIcon, Flame, Ruler
+  Trash2, AlertCircle, Image as ImageIcon, Flame, Ruler
 } from 'lucide-react';
 import { Product } from '../types';
 import { compressImageFile } from '../utils/productStorage';
-import { SAMPLE_PRODUCTS } from '../data/products';
 
 interface EditProductModalProps {
   product: Product | null;
@@ -133,9 +132,6 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
 
   if (!isOpen) return null;
 
-  // Check if original demo product exists for resetting
-  const originalDemo = SAMPLE_PRODUCTS.find((p) => p.id === product?.id);
-
   // Handle category change: auto-select measurement type if switching to bag or wallet
   const handleCategoryChange = (newCat: string) => {
     setCategory(newCat);
@@ -182,30 +178,6 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
       setSizes(sizes.filter((s) => s !== sz));
     } else {
       setSizes([...sizes, sz]);
-    }
-  };
-
-  // Restore original factory values for this specific piece
-  const handleRestoreOriginal = () => {
-    if (!originalDemo) return;
-    if (window.confirm(`Deseja restaurar foto, descrição e valores originais de "${originalDemo.name}"?`)) {
-      setName(originalDemo.name);
-      setCategory(originalDemo.category);
-      setPrice(originalDemo.price);
-      setOriginalPrice(originalDemo.originalPrice || '');
-      setIsPromotion(originalDemo.isPromotion || false);
-      setPromotionTag(originalDemo.promotionTag || 'Oferta Especial');
-      setDescription(originalDemo.description);
-      setFabric(originalDemo.fabric);
-      setFitTip(originalDemo.fitTip);
-      setColor(originalDemo.color);
-      setColorHex(originalDemo.colorHex);
-      setImage(originalDemo.image);
-      setSecondaryImage(originalDemo.secondaryImage || '');
-      setSizes(originalDemo.sizes);
-      setDimensionsCm(originalDemo.dimensionsCm || '');
-      setMeasurementType(originalDemo.dimensionsCm || isCategoryBagOrWallet(originalDemo.category) ? 'cm' : 'clothing');
-      setInStock(originalDemo.inStock);
     }
   };
 
@@ -758,16 +730,6 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
           {/* Bottom Footer Actions */}
           <div className="pt-4 border-t border-stone-200 flex flex-col sm:flex-row items-center justify-between gap-3">
             <div>
-              {originalDemo && (
-                <button
-                  type="button"
-                  onClick={handleRestoreOriginal}
-                  className="text-xs text-stone-500 hover:text-stone-800 flex items-center gap-1.5 cursor-pointer underline"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  Restaurar dados originais de fábrica
-                </button>
-              )}
               {onDeleteProduct && !isNew && product && (
                 isConfirmingDelete ? (
                   <div className="flex items-center gap-2 mt-1.5">
