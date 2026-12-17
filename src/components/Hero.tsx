@@ -92,7 +92,7 @@ export const Hero: React.FC<HeroProps> = ({ onExploreCatalog }) => {
           <div className="lg:col-span-6 relative">
             <div className="relative rounded-2xl overflow-hidden border border-[#F2DEE4] shadow-lg bg-stone-900 aspect-[4/3] group select-none">
               <img
-                src={HERO_IMAGE}
+                src={currentStore.heroImageUrl || HERO_IMAGE}
                 alt={`Foto principal da loja ${currentStore.name}`}
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-102"

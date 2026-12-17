@@ -97,7 +97,7 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({ onExploreCatalog }) => {
         <div className="mt-12 rounded-2xl overflow-hidden bg-gradient-to-br from-[#FFF9FA] to-[#FAF3F5] border border-[#F2DEE4] shadow-md grid grid-cols-1 lg:grid-cols-12 items-center">
           <div className="lg:col-span-5 relative h-64 sm:h-72 lg:h-full min-h-[260px] overflow-hidden group">
             <img
-              src="/images/jo_bolsas_boutique_hallway_1791846824164.jpg"
+              src={currentStore.malaSectionImageUrl || '/images/jo_bolsas_boutique_hallway_1791846824164.jpg'}
               alt={`Corredor do showroom ${isDefaultStore ? 'Jô Bolsas Glamour' : storeName} com vestidos, bolsas e balcão de atendimento`}
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-105"

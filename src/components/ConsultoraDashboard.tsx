@@ -3,7 +3,8 @@ import {
   Package, Clock, CheckCircle2, User, MapPin, Sparkles, MessageCircle, 
   FileText, Send, RefreshCw, ArrowLeft, Plus, ExternalLink, Copy, Store, 
   Search, Trash2, Check, ShoppingBag, Eye, Calendar, Phone, Home, AlertCircle,
-  Lock, KeyRound, Pencil, Tag, SlidersHorizontal, Cloud, Database, Shield
+  Lock, KeyRound, Pencil, Tag, SlidersHorizontal, Cloud, Database, Shield,
+  Image as ImageIcon
 } from 'lucide-react';
 import { MalaOrder, MalaItem, Product, SpecialDatePromotion, PanelAuthRole } from '../types';
 import { SAMPLE_PRODUCTS, MAX_MALA_ITEMS } from '../data/products';
@@ -16,6 +17,7 @@ import { EditProductModal } from './EditProductModal';
 import { SpecialDatesManager } from './SpecialDatesManager';
 import { SupabaseSyncManager } from './SupabaseSyncManager';
 import { StoreManager } from './StoreManager';
+import { StoreSectionImagesModal } from './StoreSectionImagesModal';
 import { getStoredSpecialPromotion } from '../utils/specialDatesStorage';
 import { isSupabaseConfigured } from '../services/supabaseClient';
 import { useStore } from '../contexts/StoreContext';
@@ -77,6 +79,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
   const [isChangingAdmPin, setIsChangingAdmPin] = useState(false);
   const [newAdmPinValue, setNewAdmPinValue] = useState('');
   const [admPinChangeSuccess, setAdmPinChangeSuccess] = useState(false);
+  const [isSectionImagesModalOpen, setIsSectionImagesModalOpen] = useState(false);
   const [isCloudConnected, setIsCloudConnected] = useState(isSupabaseConfigured());
   // Senha específica para configuração do Banco de Dados
   const [dbPin, setDbPin] = useState<string>(() => {
@@ -1185,6 +1188,16 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setIsSectionImagesModalOpen(true)}
+                  className="px-3.5 py-2.5 rounded-xl border border-[#F0D5DD] bg-[#FAF6F7] hover:bg-[#FDF2F4] text-[#181316] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  title="Substituir fotos das 3 seções principais da loja"
+                >
+                  <ImageIcon className="w-3.5 h-3.5 text-[#B84E67]" />
+                  <span>Fotos das Seções da Loja</span>
+                </button>
+
                 {onResetProducts && (
                   <button
                     type="button"
@@ -1982,6 +1995,23 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
           }}
         />
       )}
+
+      {/* Modal para Substituir Fotos das 3 Seções da Loja */}
+      <StoreSectionImagesModal
+        isOpen={isSectionImagesModalOpen}
+        onClose={() => setIsSectionImagesModalOpen(false)}
+        store={currentStore}
+        onSaveImages={(images) => {
+          saveStoreConfig({
+            ...currentStore,
+            collectionImageUrl: images.collectionImageUrl,
+            heroImageUrl: images.heroImageUrl,
+            malaSectionImageUrl: images.malaSectionImageUrl,
+          });
+          onShowToast?.('Fotos das seções da loja atualizadas com sucesso!');
+        }}
+        onShowToast={onShowToast}
+      />
 
             {/* Modal para Alterar Senha do Banco de Dados */}
       {isChangingDbPin && (

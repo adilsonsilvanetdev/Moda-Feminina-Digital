@@ -640,7 +640,7 @@ export function subscribeToPromotionsRealtime(onPromoChange: () => void): () => 
  * Converte registro da tabela 'stores' (snake_case) para StoreConfig
  */
 export function mapRowToStore(row: any): StoreConfig {
-  return {
+  const mapped: StoreConfig = {
     id: String(row.id),
     slug: String(row.slug || row.id),
     name: String(row.name || 'Loja'),
@@ -664,6 +664,18 @@ export function mapRowToStore(row: any): StoreConfig {
     logoUrl: row.logo_url ? String(row.logo_url) : undefined,
     isDefault: Boolean(row.is_default),
   };
+
+  if ('collection_image_url' in row) {
+    mapped.collectionImageUrl = row.collection_image_url ? String(row.collection_image_url) : undefined;
+  }
+  if ('hero_image_url' in row) {
+    mapped.heroImageUrl = row.hero_image_url ? String(row.hero_image_url) : undefined;
+  }
+  if ('mala_section_image_url' in row) {
+    mapped.malaSectionImageUrl = row.mala_section_image_url ? String(row.mala_section_image_url) : undefined;
+  }
+
+  return mapped;
 }
 
 /**
@@ -692,9 +704,22 @@ export function mapStoreToRow(store: StoreConfig) {
     custom_domain: store.customDomain ?? null,
     subdomain: store.subdomain ?? null,
     logo_url: store.logoUrl ?? null,
+    collection_image_url: store.collectionImageUrl ?? null,
+    hero_image_url: store.heroImageUrl ?? null,
+    mala_section_image_url: store.malaSectionImageUrl ?? null,
     is_default: Boolean(store.isDefault),
     updated_at: new Date().toISOString(),
   };
+}
+
+function isMissingOptionalStoreImageColumn(errorMessage?: string): boolean {
+  const msg = String(errorMessage || '').toLowerCase();
+  return (
+    msg.includes('logo_url') ||
+    msg.includes('collection_image_url') ||
+    msg.includes('hero_image_url') ||
+    msg.includes('mala_section_image_url')
+  );
 }
 
 /**
@@ -723,7 +748,7 @@ export async function fetchStoresFromSupabase(): Promise<StoreConfig[] | null> {
 }
 
 /**
- * Insere ou atualiza uma loja (incluindo senha, logo e status de primeiro acesso) no Supabase
+ * Insere ou atualiza uma loja (incluindo senha, logo, fotos das seções e status de primeiro acesso) no Supabase
  */
 export async function upsertStoreInSupabase(store: StoreConfig): Promise<boolean> {
   const client = getSupabaseClient();
@@ -736,11 +761,20 @@ export async function upsertStoreInSupabase(store: StoreConfig): Promise<boolean
       .upsert(row, { onConflict: 'id' });
 
     if (error) {
-      if (error.message?.includes('logo_url')) {
-        const { logo_url: _ignored, ...rowWithoutLogo } = row;
+      if (isMissingOptionalStoreImageColumn(error.message)) {
+        const {
+          logo_url: _logo,
+          collection_image_url: _col,
+          hero_image_url: _hero,
+          mala_section_image_url: _mala,
+          ...baseRow
+        } = row;
+        const retryRow = error.message?.includes('logo_url')
+          ? baseRow
+          : { ...baseRow, logo_url: row.logo_url };
         const retry = await client
           .from('stores')
-          .upsert(rowWithoutLogo, { onConflict: 'id' });
+          .upsert(retryRow, { onConflict: 'id' });
         if (!retry.error) return true;
       }
       console.warn('Erro ao salvar loja no Supabase:', error.message);
@@ -766,11 +800,21 @@ export async function bulkUpsertStoresToSupabase(stores: StoreConfig[]): Promise
       .upsert(rows, { onConflict: 'id' });
 
     if (error) {
-      if (error.message?.includes('logo_url')) {
-        const rowsWithoutLogo = rows.map(({ logo_url: _ignored, ...rest }) => rest);
+      if (isMissingOptionalStoreImageColumn(error.message)) {
+        const stripLogo = Boolean(error.message?.includes('logo_url'));
+        const retryRows = rows.map((r) => {
+          const {
+            logo_url,
+            collection_image_url: _col,
+            hero_image_url: _hero,
+            mala_section_image_url: _mala,
+            ...rest
+          } = r;
+          return stripLogo ? rest : { ...rest, logo_url };
+        });
         const retry = await client
           .from('stores')
-          .upsert(rowsWithoutLogo, { onConflict: 'id' });
+          .upsert(retryRows, { onConflict: 'id' });
         if (!retry.error) return true;
       }
       console.warn('Erro ao sincronizar lojas no Supabase:', error.message);

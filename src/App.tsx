@@ -1114,7 +1114,7 @@ function AppContent() {
               <div className="lg:col-span-5">
                 <div className="relative rounded-2xl overflow-hidden border border-[#F0D5DD] shadow-md bg-stone-900 aspect-[3/4] sm:aspect-[4/3] lg:aspect-[3/4] group select-none">
                   <img
-                    src="/images/foto_principal_jo_bolsas.jpg"
+                    src={currentStore.collectionImageUrl || '/images/foto_principal_jo_bolsas.jpg'}
                     alt={`Showroom ${currentStore.name} com porta nobre e provador`}
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-102"

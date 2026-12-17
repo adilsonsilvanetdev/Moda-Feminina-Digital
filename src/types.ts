@@ -20,6 +20,9 @@ export interface StoreConfig {
   customDomain?: string; // ex: 'minhaloja.com.br' ou 'www.boutiquechic.com.br'
   subdomain?: string; // ex: 'boutiquechic' para boutiquechic.seusite.com
   logoUrl?: string; // Logomarca personalizada da loja (JPG, PNG, WEBP, SVG ou URL)
+  collectionImageUrl?: string; // Foto da seção "Bolsas & Peças Exclusivas · Pronta Entrega ou Provador 48h"
+  heroImageUrl?: string; // Foto da seção "O Provador Mais Glamouroso é o Seu Próprio Closet"
+  malaSectionImageUrl?: string; // Foto da seção "Mala Provador Digital Particular"
   isDefault?: boolean;
 }
 

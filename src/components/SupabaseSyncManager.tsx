@@ -152,12 +152,18 @@ CREATE TABLE IF NOT EXISTS public.stores (
   custom_domain TEXT,
   subdomain TEXT,
   logo_url TEXT,
+  collection_image_url TEXT,
+  hero_image_url TEXT,
+  mala_section_image_url TEXT,
   is_default BOOLEAN DEFAULT false,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 ALTER TABLE public.stores ADD COLUMN IF NOT EXISTS logo_url TEXT;
+ALTER TABLE public.stores ADD COLUMN IF NOT EXISTS collection_image_url TEXT;
+ALTER TABLE public.stores ADD COLUMN IF NOT EXISTS hero_image_url TEXT;
+ALTER TABLE public.stores ADD COLUMN IF NOT EXISTS mala_section_image_url TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_stores_slug ON public.stores (slug);
 CREATE INDEX IF NOT EXISTS idx_stores_custom_domain ON public.stores (custom_domain);

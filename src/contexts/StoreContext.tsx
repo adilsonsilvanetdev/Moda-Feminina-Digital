@@ -176,12 +176,30 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return;
       }
       try {
+        const mergeCloudStores = (cloudStores: StoreConfig[]) => {
+          const localStores = getStoredStores();
+          return cloudStores.map((s) => {
+            const localMatch = localStores.find((ls) => ls && ls.id === s.id);
+            const merged: StoreConfig = {
+              ...DEFAULT_STORE,
+              ...s,
+            };
+            if (!('collectionImageUrl' in s) && localMatch?.collectionImageUrl) {
+              merged.collectionImageUrl = localMatch.collectionImageUrl;
+            }
+            if (!('heroImageUrl' in s) && localMatch?.heroImageUrl) {
+              merged.heroImageUrl = localMatch.heroImageUrl;
+            }
+            if (!('malaSectionImageUrl' in s) && localMatch?.malaSectionImageUrl) {
+              merged.malaSectionImageUrl = localMatch.malaSectionImageUrl;
+            }
+            return merged;
+          });
+        };
+
         const cloudStores = await fetchStoresFromSupabase();
         if (cloudStores && cloudStores.length > 0) {
-          const sanitized = cloudStores.map((s) => ({
-            ...DEFAULT_STORE,
-            ...s,
-          }));
+          const sanitized = mergeCloudStores(cloudStores);
           saveStoredStores(sanitized);
           setStores(sanitized);
 
@@ -207,10 +225,24 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       unsub = subscribeToStoresRealtime(() => {
         fetchStoresFromSupabase().then((latest) => {
           if (latest && latest.length > 0) {
-            const sanitized = latest.map((s) => ({
-              ...DEFAULT_STORE,
-              ...s,
-            }));
+            const localStores = getStoredStores();
+            const sanitized = latest.map((s) => {
+              const localMatch = localStores.find((ls) => ls && ls.id === s.id);
+              const merged: StoreConfig = {
+                ...DEFAULT_STORE,
+                ...s,
+              };
+              if (!('collectionImageUrl' in s) && localMatch?.collectionImageUrl) {
+                merged.collectionImageUrl = localMatch.collectionImageUrl;
+              }
+              if (!('heroImageUrl' in s) && localMatch?.heroImageUrl) {
+                merged.heroImageUrl = localMatch.heroImageUrl;
+              }
+              if (!('malaSectionImageUrl' in s) && localMatch?.malaSectionImageUrl) {
+                merged.malaSectionImageUrl = localMatch.malaSectionImageUrl;
+              }
+              return merged;
+            });
             saveStoredStores(sanitized);
             setStores(sanitized);
           }
