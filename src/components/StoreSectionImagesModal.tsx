@@ -98,7 +98,7 @@ export const StoreSectionImagesModal: React.FC<StoreSectionImagesModalProps> = (
     try {
       setUploadingKey(key);
       setUploadError(null);
-      const dataUrl = await compressImageFile(file, 1200, 1200, 0.85);
+      const dataUrl = await compressImageFile(file, 960, 960, 0.8);
       setFormValues((prev) => ({ ...prev, [key]: dataUrl }));
       onShowToast?.('Foto carregada! Clique em "Salvar Fotos da Loja" para aplicar.');
     } catch (err) {

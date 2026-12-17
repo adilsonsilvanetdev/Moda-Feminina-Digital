@@ -25,6 +25,7 @@ import {
   addStoredProduct, 
   deleteStoredProduct, 
   getDeletedProductIds,
+  getProductsCatalogStorageKey,
   resetStoredProducts 
 } from './utils/productStorage';
 import { 
@@ -585,7 +586,17 @@ function AppContent() {
 
   // Sincroniza em tempo real o catálogo de produtos e atualizações de página da loja ativa
   useEffect(() => {
+    const expectedStorageKey = getProductsCatalogStorageKey(activeStoreId);
     const handleProductsUpdated = (e: Event) => {
+      if (typeof StorageEvent !== 'undefined' && e instanceof StorageEvent) {
+        // Ignora alterações de outras chaves ou remoção por limite de cota do localStorage
+        if (e.key !== expectedStorageKey || !e.newValue) {
+          return;
+        }
+        setProducts(getStoredProducts(activeStoreId));
+        return;
+      }
+
       const customEvent = e as CustomEvent<{ storeId?: string; products?: Product[] } | Product[]>;
       if (customEvent.detail && !Array.isArray(customEvent.detail) && customEvent.detail.storeId) {
         if (customEvent.detail.storeId === activeStoreId && Array.isArray(customEvent.detail.products)) {
@@ -697,6 +708,29 @@ function AppContent() {
       window.removeEventListener('jb_supabase_config_updated', handleConfigChange);
     };
   }, [activeStoreId, hasLoadedCloudStores]);
+
+  // Ao sair do painel ou clicar em "Acesse a Loja", garante ressincronização silenciosa da vitrine com o Supabase
+  useEffect(() => {
+    if (activeView !== 'store' || !hasLoadedCloudStores || !isSupabaseConfigured()) return;
+
+    let isCancelled = false;
+    fetchProductsFromSupabase(activeStoreId)
+      .then((latest) => {
+        if (!isCancelled && latest !== null) {
+          const deletedIds = getDeletedProductIds(activeStoreId);
+          const filtered = latest.filter((p) => !deletedIds.has(String(p.id).trim()));
+          saveCloudProducts(filtered, activeStoreId);
+          setProducts(filtered);
+        }
+      })
+      .catch(() => {
+        // mantém os dados em memória em caso de oscilação de rede
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [activeView, activeStoreId, hasLoadedCloudStores]);
 
   const handleProductsUpdatedFromCloud = (cloudProducts: Product[]) => {
     const deletedIds = getDeletedProductIds(activeStoreId);

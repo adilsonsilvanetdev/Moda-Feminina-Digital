@@ -56,8 +56,14 @@ export const DEFAULT_STORES: StoreConfig[] = [
 const STORAGE_KEY_STORES = 'app_multi_stores_config';
 const STORAGE_KEY_CURRENT_SLUG = 'jb_current_store_slug';
 
+let memoryStoresCache: StoreConfig[] | null = null;
+let memoryCurrentSlugCache: string | null = null;
+
 export function getStoredStores(): StoreConfig[] {
   if (typeof window === 'undefined') return DEFAULT_STORES;
+  if (memoryStoresCache && memoryStoresCache.length > 0) {
+    return memoryStoresCache;
+  }
   try {
     const raw = localStorage.getItem(STORAGE_KEY_STORES);
     if (raw) {
@@ -80,10 +86,9 @@ export function getStoredStores(): StoreConfig[] {
         const hasDefault = sanitized.some(
           (s) => s.id === DEFAULT_STORE_ID || s.slug === DEFAULT_STORE_SLUG
         );
-        if (!hasDefault) {
-          return [DEFAULT_STORE, ...sanitized];
-        }
-        return sanitized;
+        const result = hasDefault ? sanitized : [DEFAULT_STORE, ...sanitized];
+        memoryStoresCache = result;
+        return result;
       }
     }
   } catch (err) {
@@ -93,24 +98,44 @@ export function getStoredStores(): StoreConfig[] {
 }
 
 export function saveStoredStores(stores: StoreConfig[]): void {
+  memoryStoresCache = stores;
   if (typeof window === 'undefined') return;
+  const serialized = JSON.stringify(stores);
   try {
-    localStorage.setItem(STORAGE_KEY_STORES, JSON.stringify(stores));
+    localStorage.setItem(STORAGE_KEY_STORES, serialized);
   } catch (err) {
-    console.error('Erro ao salvar lojas:', err);
+    // Se imagens grandes em produtos tiverem lotado o localStorage (~5MB),
+    // libera caches de catálogo local (já salvos no Supabase) e salva as lojas.
+    try {
+      const toRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('jb_products_catalog')) {
+          toRemove.push(k);
+        }
+      }
+      toRemove.forEach((k) => localStorage.removeItem(k));
+      localStorage.setItem(STORAGE_KEY_STORES, serialized);
+    } catch {
+      console.warn('Lojas mantidas em memória (limite do localStorage atingido):', err);
+    }
   }
 }
 
 export function getStoredCurrentStoreSlug(): string {
   if (typeof window === 'undefined') return DEFAULT_STORE_SLUG;
+  if (memoryCurrentSlugCache) return memoryCurrentSlugCache;
   try {
-    return localStorage.getItem(STORAGE_KEY_CURRENT_SLUG) || DEFAULT_STORE_SLUG;
+    const slug = localStorage.getItem(STORAGE_KEY_CURRENT_SLUG) || DEFAULT_STORE_SLUG;
+    memoryCurrentSlugCache = slug;
+    return slug;
   } catch {
     return DEFAULT_STORE_SLUG;
   }
 }
 
 export function saveStoredCurrentStoreSlug(slug: string): void {
+  memoryCurrentSlugCache = slug;
   if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(STORAGE_KEY_CURRENT_SLUG, slug);

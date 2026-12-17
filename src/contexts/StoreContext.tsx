@@ -396,6 +396,22 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (updatedStore.id === currentStore.id) {
       setCurrentStoreSlug(updatedStore.slug);
       saveStoredCurrentStoreSlug(updatedStore.slug);
+      if (typeof window !== 'undefined') {
+        try {
+          const url = new URL(window.location.href);
+          if (url.searchParams.has('loja') || url.searchParams.has('store')) {
+            url.searchParams.delete('store');
+            if (updatedStore.slug === DEFAULT_STORE_SLUG) {
+              url.searchParams.delete('loja');
+            } else {
+              url.searchParams.set('loja', updatedStore.slug);
+            }
+            window.history.replaceState({}, '', url.toString());
+          }
+        } catch {
+          // ignore iframe history restriction
+        }
+      }
     }
   }, [currentStore.id]);
 

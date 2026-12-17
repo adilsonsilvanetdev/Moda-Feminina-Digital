@@ -8,6 +8,10 @@ export const DELETED_PRODUCTS_STORAGE_KEY = 'jb_deleted_product_ids';
 export const CURRENT_PRODUCTS_VERSION = 'v3_pmg_cm_promos';
 const DEFAULT_STORE_ID = 'jo-bolsas';
 
+// Cache em memória por loja para garantir que o catálogo nunca desapareça
+// mesmo se o localStorage atingir o limite (~5 MB) devido a imagens em Base64.
+const memoryCatalogCache = new Map<string, Product[]>();
+
 function normalizeStoreId(storeId?: string): string {
   const clean = (storeId || DEFAULT_STORE_ID).trim();
   return clean || DEFAULT_STORE_ID;
@@ -29,6 +33,47 @@ function getStoreStorageKeys(storeId?: string) {
     versionKey: `${PRODUCTS_STORAGE_VERSION_KEY}__${cleanId}`,
     deletedKey: `${DELETED_PRODUCTS_STORAGE_KEY}__${cleanId}`,
   };
+}
+
+export function getProductsCatalogStorageKey(storeId?: string): string {
+  return getStoreStorageKeys(storeId).catalogKey;
+}
+
+function persistCatalogToLocalStorage(keys: ReturnType<typeof getStoreStorageKeys>, clean: Product[]): void {
+  const serialized = JSON.stringify(clean);
+  try {
+    localStorage.setItem(keys.catalogKey, serialized);
+    localStorage.setItem(keys.versionKey, CURRENT_PRODUCTS_VERSION);
+  } catch (err) {
+    // Se estourar a cota do localStorage (~5MB), remove caches de catálogo de OUTRAS lojas
+    // (já salvas no Supabase) e tenta novamente para a loja ativa.
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (
+          k &&
+          k.startsWith(PRODUCTS_STORAGE_KEY) &&
+          k !== keys.catalogKey &&
+          k !== keys.versionKey
+        ) {
+          keysToRemove.push(k);
+        }
+      }
+      keysToRemove.forEach((k) => localStorage.removeItem(k));
+      localStorage.setItem(keys.catalogKey, serialized);
+      localStorage.setItem(keys.versionKey, CURRENT_PRODUCTS_VERSION);
+    } catch {
+      // Se mesmo assim exceder 5MB (catálogo único muito grande), remove entrada obsoleta
+      // para nunca deixar um "[]" antigo no localStorage; o cache em memória mantém tudo vivo.
+      try {
+        localStorage.removeItem(keys.catalogKey);
+      } catch {
+        // ignore
+      }
+      console.warn('Catálogo mantido em memória (limite do localStorage atingido):', err);
+    }
+  }
 }
 
 /**
@@ -100,28 +145,31 @@ function deduplicateProducts(list: Product[], deletedIds: Set<string>, storeId: 
  * Salva produtos vindos da nuvem Supabase para a loja atual.
  */
 export function saveCloudProducts(products: Product[], storeId?: string): void {
-  try {
-    const keys = getStoreStorageKeys(storeId);
-    const deleted = getDeletedProductIds(keys.storeId);
-    const clean = deduplicateProducts(products, deleted, keys.storeId);
+  const keys = getStoreStorageKeys(storeId);
+  const deleted = getDeletedProductIds(keys.storeId);
+  const clean = deduplicateProducts(products, deleted, keys.storeId);
 
-    // Persiste no storage local e dispara o evento global
-    localStorage.setItem(keys.catalogKey, JSON.stringify(clean));
-    localStorage.setItem(keys.versionKey, CURRENT_PRODUCTS_VERSION);
-    window.dispatchEvent(new CustomEvent('jb_products_updated', { detail: { storeId: keys.storeId, products: clean } }));
-  } catch (err) {
-    console.error('Erro ao salvar produtos da nuvem:', err);
-  }
+  memoryCatalogCache.set(keys.storeId, clean);
+  persistCatalogToLocalStorage(keys, clean);
+  window.dispatchEvent(new CustomEvent('jb_products_updated', { detail: { storeId: keys.storeId, products: clean } }));
 }
 
 /**
- * Carrega a lista atualizada de produtos da loja no localStorage.
+ * Carrega a lista atualizada de produtos da loja (prioriza cache em memória atualizado e depois localStorage).
  * Apenas a loja padrão recebe SAMPLE_PRODUCTS iniciais; novas lojas iniciam com catálogo limpo ([]).
  */
 export function getStoredProducts(storeId?: string): Product[] {
   try {
     const keys = getStoreStorageKeys(storeId);
     const deletedIds = getDeletedProductIds(keys.storeId);
+
+    const cached = memoryCatalogCache.get(keys.storeId);
+    if (cached) {
+      const cleanCached = deduplicateProducts(cached, deletedIds, keys.storeId);
+      memoryCatalogCache.set(keys.storeId, cleanCached);
+      return cleanCached;
+    }
+
     const version = localStorage.getItem(keys.versionKey);
     const raw = localStorage.getItem(keys.catalogKey);
 
@@ -140,38 +188,43 @@ export function getStoredProducts(storeId?: string): Product[] {
       const baseProducts = keys.storeId === DEFAULT_STORE_ID ? SAMPLE_PRODUCTS : [];
       const initialCombined = [...baseProducts, ...customProducts];
       const initialList = deduplicateProducts(initialCombined, deletedIds, keys.storeId);
-      saveStoredProducts(initialList, keys.storeId);
-      localStorage.setItem(keys.versionKey, CURRENT_PRODUCTS_VERSION);
+
+      // Para lojas secundárias com Supabase ativo, não grava "[]" vazio como cache permanente antes da nuvem carregar
+      if (keys.storeId === DEFAULT_STORE_ID || !isSupabaseConfigured()) {
+        memoryCatalogCache.set(keys.storeId, initialList);
+        persistCatalogToLocalStorage(keys, initialList);
+      }
       return initialList;
     }
 
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
-      return deduplicateProducts(parsed, deletedIds, keys.storeId);
+      const cleanParsed = deduplicateProducts(parsed, deletedIds, keys.storeId);
+      memoryCatalogCache.set(keys.storeId, cleanParsed);
+      return cleanParsed;
     }
 
     const fallback = keys.storeId === DEFAULT_STORE_ID ? SAMPLE_PRODUCTS : [];
-    return deduplicateProducts(fallback, deletedIds, keys.storeId);
+    const cleanFallback = deduplicateProducts(fallback, deletedIds, keys.storeId);
+    memoryCatalogCache.set(keys.storeId, cleanFallback);
+    return cleanFallback;
   } catch (err) {
     console.error('Erro ao ler produtos do localStorage:', err);
-    return [];
+    return memoryCatalogCache.get(normalizeStoreId(storeId)) || [];
   }
 }
 
 /**
- * Salva a lista de produtos da loja no localStorage e emite evento customizado.
+ * Salva a lista de produtos da loja em memória + localStorage e emite evento customizado.
  */
 export function saveStoredProducts(products: Product[], storeId?: string): void {
-  try {
-    const keys = getStoreStorageKeys(storeId);
-    const deletedIds = getDeletedProductIds(keys.storeId);
-    const clean = deduplicateProducts(products, deletedIds, keys.storeId);
-    localStorage.setItem(keys.catalogKey, JSON.stringify(clean));
-    localStorage.setItem(keys.versionKey, CURRENT_PRODUCTS_VERSION);
-    window.dispatchEvent(new CustomEvent('jb_products_updated', { detail: { storeId: keys.storeId, products: clean } }));
-  } catch (err) {
-    console.error('Erro ao salvar produtos no localStorage:', err);
-  }
+  const keys = getStoreStorageKeys(storeId);
+  const deletedIds = getDeletedProductIds(keys.storeId);
+  const clean = deduplicateProducts(products, deletedIds, keys.storeId);
+
+  memoryCatalogCache.set(keys.storeId, clean);
+  persistCatalogToLocalStorage(keys, clean);
+  window.dispatchEvent(new CustomEvent('jb_products_updated', { detail: { storeId: keys.storeId, products: clean } }));
 }
 
 /**
