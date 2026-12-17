@@ -71,9 +71,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             src={product.image}
             alt={product.name}
             referrerPolicy="no-referrer"
+            onClick={() => onOpenQuickView(product)}
             onLoad={() => setImageLoaded(true)}
             onError={() => setImageError(true)}
-            className={`w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105 ${!isAvailable ? 'opacity-85 filter grayscale-[20%]' : ''} ${
+            className={`w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105 cursor-pointer ${!isAvailable ? 'opacity-85 filter grayscale-[20%]' : ''} ${
               imageLoaded ? 'opacity-100' : 'opacity-0'
             }`}
           />

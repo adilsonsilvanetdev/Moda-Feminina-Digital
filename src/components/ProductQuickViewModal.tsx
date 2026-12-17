@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, ShoppingBag, Check, Ruler, Pencil, Flame, Info, Clock } from 'lucide-react';
+import { X, ShoppingBag, Check, Ruler, Pencil, Flame, Info, Clock, ZoomIn, ZoomOut } from 'lucide-react';
 import { Product } from '../types';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { buildProductPurchaseWhatsAppLink, STORE_WHATSAPP_DISPLAY, STORE_WHATSAPP_NUMBER, cleanPhoneNumber } from '../utils/whatsappHelper';
@@ -27,20 +27,31 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
   const { currentStore } = useStore();
   const [selectedSize, setSelectedSize] = useState<string>('M');
   const [showSizeTable, setShowSizeTable] = useState(false);
+  const [activeImageIndex, setActiveImageIndex] = useState<number>(0);
+  const [isHoverZooming, setIsHoverZooming] = useState(false);
+  const [zoomOrigin, setZoomOrigin] = useState<{ x: number; y: number }>({ x: 50, y: 50 });
+  const [isLightboxOpen, setIsLightboxOpen] = useState(false);
+  const [lightboxZoomed, setLightboxZoomed] = useState(false);
+  const [lightboxOrigin, setLightboxOrigin] = useState<{ x: number; y: number }>({ x: 50, y: 50 });
 
-  // Fechar com tecla ESC
+  // Fechar com tecla ESC (fecha a ampliação primeiro, depois o modal)
   useEffect(() => {
     if (!product) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        if (isLightboxOpen) {
+          setIsLightboxOpen(false);
+          setLightboxZoomed(false);
+        } else {
+          onClose();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [product, onClose]);
+  }, [product, onClose, isLightboxOpen]);
 
-  // Sincroniza o tamanho selecionado ao alterar o produto
+  // Sincroniza o tamanho selecionado e reseta zoom ao alterar o produto
   useEffect(() => {
     if (product) {
       const isBagOrWallet =
@@ -49,10 +60,34 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
         (product.sizes && product.sizes.includes('CM')) ||
         Boolean(product.dimensionsCm);
       setSelectedSize(isBagOrWallet ? 'CM' : product.sizes[0] || 'M');
+      setActiveImageIndex(0);
+      setIsHoverZooming(false);
+      setIsLightboxOpen(false);
+      setLightboxZoomed(false);
     }
   }, [product]);
 
   if (!product) return null;
+
+  const images = product.secondaryImage
+    ? [product.image, product.secondaryImage]
+    : [product.image];
+  const activeImage = images[activeImageIndex] || product.image;
+
+  const handleImageMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = Math.min(100, Math.max(0, ((e.clientX - rect.left) / rect.width) * 100));
+    const y = Math.min(100, Math.max(0, ((e.clientY - rect.top) / rect.height) * 100));
+    setZoomOrigin({ x, y });
+  };
+
+  const handleLightboxMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!lightboxZoomed) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = Math.min(100, Math.max(0, ((e.clientX - rect.left) / rect.width) * 100));
+    const y = Math.min(100, Math.max(0, ((e.clientY - rect.top) / rect.height) * 100));
+    setLightboxOrigin({ x, y });
+  };
 
   const isBagOrWallet =
     product.category.toLowerCase().includes('bolsa') ||
@@ -72,11 +107,11 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto bg-stone-900/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 md:p-6"
+      className="fixed inset-0 z-50 overflow-y-auto bg-stone-900/65 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4 md:p-6"
       onClick={onClose}
     >
       <div
-        className="relative bg-white w-full max-w-xl md:max-w-3xl rounded-2xl shadow-2xl overflow-hidden border border-[#F2DEE4] animate-fadeIn max-h-[92vh] flex flex-col md:flex-row"
+        className="relative bg-white w-full max-w-2xl md:max-w-5xl rounded-2xl shadow-2xl overflow-hidden border border-[#F2DEE4] animate-fadeIn max-h-[94vh] flex flex-col md:flex-row"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Botão de Fechar no Topo (Alto Contraste e Sempre Visível com ring e fundo escuro) */}
@@ -91,10 +126,10 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
           <span className="text-xs font-semibold hidden sm:inline">Fechar</span>
         </button>
 
-        {/* Coluna da Imagem do Produto: Reduzida, elegante, contida sem estourar altura */}
-        <div className="md:w-5/12 bg-gradient-to-b from-[#FAF3F5] to-[#F5E6EB]/60 p-4 sm:p-5 flex flex-col items-center justify-center relative shrink-0 border-b md:border-b-0 md:border-r border-[#F2DEE4]">
+        {/* Coluna da Imagem do Produto: Ampliada + Efeito Lupa no cursor + Toque para Tela Cheia */}
+        <div className="md:w-1/2 bg-gradient-to-b from-[#FAF3F5] to-[#F5E6EB]/60 p-3 sm:p-5 flex flex-col items-center justify-center relative shrink-0 border-b md:border-b-0 md:border-r border-[#F2DEE4]">
           {/* Badges de Referência, Promoção e Reserva */}
-          <div className="absolute top-3 left-3 flex flex-col gap-1.5 z-10">
+          <div className="absolute top-3 left-3 flex flex-col gap-1.5 z-20 pointer-events-none">
             <span className="bg-[#141113]/85 text-[#F9D6DF] text-[11px] font-medium px-2.5 py-1 rounded-md backdrop-blur-xs">
               Ref: #{product.id}
             </span>
@@ -112,23 +147,79 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
             )}
           </div>
 
-          {/* Foto compacta e contida (object-contain) */}
-          <div className="w-full flex items-center justify-center pt-8 pb-2 sm:py-6">
+          {/* Área principal da foto com lupa ao passar o mouse e ampliação ao clicar/tocar */}
+          <div
+            onClick={() => {
+              setLightboxZoomed(false);
+              setIsLightboxOpen(true);
+            }}
+            onMouseEnter={() => setIsHoverZooming(true)}
+            onMouseLeave={() => setIsHoverZooming(false)}
+            onMouseMove={handleImageMouseMove}
+            title="Passe o mouse para dar zoom (lupa) ou clique/toque para ampliar"
+            className="w-full h-[340px] sm:h-[430px] md:h-[520px] rounded-xl overflow-hidden bg-white border border-[#F0D5DD] shadow-md relative flex items-center justify-center cursor-zoom-in group/img select-none"
+          >
             <img
-              src={product.image}
+              src={activeImage}
               alt={product.name}
               referrerPolicy="no-referrer"
-              className="max-h-[220px] sm:max-h-[260px] md:max-h-[320px] w-auto max-w-full object-contain rounded-xl shadow-md border border-white/80 bg-white"
+              style={
+                isHoverZooming
+                  ? {
+                      transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%`,
+                      transform: 'scale(2.15)',
+                    }
+                  : undefined
+              }
+              className="w-full h-full object-contain transition-transform duration-150 ease-out"
             />
+
+            {/* Indicador discreto de Lupa / Ampliar */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setLightboxZoomed(false);
+                setIsLightboxOpen(true);
+              }}
+              className="absolute bottom-3 right-3 px-3 py-1.5 rounded-full bg-[#141113]/85 hover:bg-[#B84E67] text-white text-[11px] font-semibold flex items-center gap-1.5 shadow-md backdrop-blur-xs transition-colors cursor-pointer"
+            >
+              <ZoomIn className="w-3.5 h-3.5 text-[#F5BAC7]" />
+              <span>Ampliar Foto</span>
+            </button>
           </div>
 
-          <div className="text-[11px] text-[#8C7A83] font-medium text-center">
-            {product.category} · {product.color}
+          {/* Miniaturas se houver foto secundária */}
+          {images.length > 1 && (
+            <div className="flex items-center gap-2 mt-3">
+              {images.map((imgUrl, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setActiveImageIndex(idx)}
+                  className={`w-14 h-16 rounded-lg overflow-hidden border-2 transition-all cursor-pointer bg-white ${
+                    activeImageIndex === idx
+                      ? 'border-[#B84E67] ring-2 ring-[#F2BAC7]/60 scale-105'
+                      : 'border-[#F0D5DD] opacity-75 hover:opacity-100'
+                  }`}
+                >
+                  <img
+                    src={imgUrl}
+                    alt={`${product.name} - foto ${idx + 1}`}
+                    className="w-full h-full object-cover"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="text-[11px] text-[#8C7A83] font-medium text-center mt-2.5">
+            Toque na foto para ampliar · Passe o mouse para efeito lupa
           </div>
         </div>
 
         {/* Coluna dos Detalhes (Rolagem suave caso necessário) */}
-        <div className="md:w-7/12 p-5 sm:p-6 overflow-y-auto max-h-[92vh] flex flex-col justify-between space-y-4">
+        <div className="md:w-1/2 p-5 sm:p-6 overflow-y-auto max-h-[94vh] flex flex-col justify-between space-y-4">
           <div>
             <div className="flex items-center justify-between text-xs text-[#9E6170] font-medium uppercase tracking-wider pr-16 sm:pr-20">
               <div className="flex items-center gap-1.5">
@@ -408,6 +499,122 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Ampliação em Tela Cheia ao Clicar / Tocar */}
+      {isLightboxOpen && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/92 backdrop-blur-md flex flex-col items-center justify-center p-3 sm:p-6 animate-fadeIn"
+          onClick={(e) => {
+            e.stopPropagation();
+            setIsLightboxOpen(false);
+            setLightboxZoomed(false);
+          }}
+        >
+          {/* Barra superior da foto ampliada */}
+          <div
+            className="w-full max-w-4xl flex items-center justify-between gap-2 pb-3 text-white z-10"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="min-w-0">
+              <span className="text-xs sm:text-sm font-medium text-white truncate block">
+                {product.name}
+              </span>
+              <span className="text-[11px] text-stone-400 block">
+                {lightboxZoomed ? 'Toque na foto para reduzir' : 'Toque na foto para aproximar ainda mais'}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setLightboxZoomed((prev) => !prev)}
+                className="px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                {lightboxZoomed ? (
+                  <>
+                    <ZoomOut className="w-4 h-4 text-[#F5BAC7]" />
+                    <span>Reduzir</span>
+                  </>
+                ) : (
+                  <>
+                    <ZoomIn className="w-4 h-4 text-[#F5BAC7]" />
+                    <span>Mais Zoom</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsLightboxOpen(false);
+                  setLightboxZoomed(false);
+                }}
+                className="px-3 py-1.5 rounded-full bg-[#B84E67] hover:bg-[#9E3E54] text-white text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                <X className="w-4 h-4" />
+                <span>Fechar</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Imagem ampliada */}
+          <div
+            onClick={(e) => {
+              e.stopPropagation();
+              setLightboxZoomed((prev) => !prev);
+            }}
+            onMouseMove={handleLightboxMove}
+            className={`relative w-full max-w-4xl flex-1 max-h-[82vh] rounded-2xl overflow-hidden bg-stone-950/60 border border-white/10 flex items-center justify-center select-none ${
+              lightboxZoomed ? 'cursor-zoom-out' : 'cursor-zoom-in'
+            }`}
+          >
+            <img
+              src={activeImage}
+              alt={product.name}
+              referrerPolicy="no-referrer"
+              style={
+                lightboxZoomed
+                  ? {
+                      transformOrigin: `${lightboxOrigin.x}% ${lightboxOrigin.y}%`,
+                      transform: 'scale(2)',
+                    }
+                  : undefined
+              }
+              className="max-w-full max-h-[82vh] object-contain transition-transform duration-200 ease-out"
+            />
+          </div>
+
+          {/* Miniaturas na tela cheia se houver mais de uma foto */}
+          {images.length > 1 && (
+            <div
+              className="flex items-center gap-2 pt-3"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {images.map((imgUrl, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => {
+                    setActiveImageIndex(idx);
+                    setLightboxZoomed(false);
+                  }}
+                  className={`w-12 h-14 rounded-lg overflow-hidden border-2 transition-all cursor-pointer bg-white ${
+                    activeImageIndex === idx
+                      ? 'border-[#F5BAC7] scale-105'
+                      : 'border-white/30 opacity-65 hover:opacity-100'
+                  }`}
+                >
+                  <img
+                    src={imgUrl}
+                    alt={`${product.name} - foto ${idx + 1}`}
+                    className="w-full h-full object-cover"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };
