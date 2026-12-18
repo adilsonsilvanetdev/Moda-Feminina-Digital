@@ -174,10 +174,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
 
   // Selected items in the stylist's bag (starts empty, no fictional products)
   const [selectedItems, setSelectedItems] = useState<MalaItem[]>([]);
-  const [draftChoicesByProductId, setDraftChoicesByProductId] = useState<
-    Record<string, { color: string; size: string }>
-  >({});
-  const [customColorTargets, setCustomColorTargets] = useState<Record<string, boolean>>({});
+  const [draftSizesByProductId, setDraftSizesByProductId] = useState<Record<string, string>>({});
 
   // Catalog filtering inside seller's product picker
   const [catalogCategory, setCatalogCategory] = useState<string>('Todas');
@@ -235,64 +232,31 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
     });
   }, [products, productManagerCategory, productManagerSearch]);
 
-  const standardSizeOptions = [
-    'PP', 'P', 'M', 'G', 'GG', 'G1', 'G2', 'G3',
-    '34', '36', '38', '40', '42', '44',
-    'Único', 'CM',
-  ];
+  const clothingSizeOptions = ['P', 'M', 'G1', 'G2', 'G3'];
 
-  const commonColorOptions = [
-    'Preto', 'Branco', 'Off-White', 'Bege', 'Caramelo', 'Marrom',
-    'Rosé', 'Rosa', 'Vinho', 'Marsala', 'Vermelho',
-    'Azul Marinho', 'Azul', 'Verde', 'Dourado', 'Prata', 'Nude', 'Cinza', 'Estampado',
-  ];
-
-  const getSizeOptionsForProduct = (product: Product, extraSize?: string): string[] => {
-    const merged = [
-      ...(product.sizes || []),
-      ...standardSizeOptions,
-      ...(extraSize ? [extraSize] : []),
-    ];
-    const seen = new Set<string>();
-    const result: string[] = [];
-    for (const raw of merged) {
-      const s = String(raw || '').trim();
-      if (s && !seen.has(s)) {
-        seen.add(s);
-        result.push(s);
-      }
-    }
-    return result;
+  const isBagOrAccessoryProduct = (product: Product): boolean => {
+    const cat = (product.category || '').toLowerCase();
+    const name = (product.name || '').toLowerCase();
+    return (
+      cat.includes('bolsa') ||
+      cat.includes('carteira') ||
+      cat.includes('acessor') ||
+      cat.includes('acessór') ||
+      name.includes('bolsa') ||
+      name.includes('carteira') ||
+      Boolean(product.dimensionsCm) ||
+      (Array.isArray(product.sizes) && product.sizes.length === 1 && product.sizes[0] === 'CM')
+    );
   };
 
-  const getColorOptionsForProduct = (product: Product, extraColor?: string): string[] => {
-    const productColor = (product.color || '').trim();
-    const splitParts = productColor
-      ? productColor.split(/[/,;]+/).map((part) => part.trim()).filter(Boolean)
-      : [];
-    const merged = [
-      ...(productColor ? [productColor] : []),
-      ...splitParts,
-      ...(extraColor ? [extraColor.trim()] : []),
-      ...commonColorOptions,
-    ];
-    const seen = new Set<string>();
-    const result: string[] = [];
-    for (const c of merged) {
-      if (c && !seen.has(c.toLowerCase())) {
-        seen.add(c.toLowerCase());
-        result.push(c);
-      }
-    }
-    return result;
+  const getSizeOptionsForProduct = (product: Product): string[] => {
+    return isBagOrAccessoryProduct(product) ? ['CM'] : clothingSizeOptions;
   };
 
   const getDefaultSizeForProduct = (product: Product): string => {
-    return product.sizes?.[0] || (product.dimensionsCm ? 'CM' : 'M');
-  };
-
-  const getDefaultColorForProduct = (product: Product): string => {
-    return product.color?.trim() || 'Preto';
+    if (isBagOrAccessoryProduct(product)) return 'CM';
+    const firstAllowed = (product.sizes || []).find((sz) => clothingSizeOptions.includes(sz));
+    return firstAllowed || 'M';
   };
 
   // Product selection helpers
@@ -306,18 +270,16 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
         if (onShowToast) onShowToast(`A mala atingiu o limite de ${maxLimit} peças.`);
         return;
       }
-      const draft = draftChoicesByProductId[product.id];
-      const chosenSize = draft?.size || getDefaultSizeForProduct(product);
-      const chosenColor = draft?.color || getDefaultColorForProduct(product);
+      const chosenSize = draftSizesByProductId[product.id] || getDefaultSizeForProduct(product);
 
       setSelectedItems((prev) => [
         ...prev,
         {
           product,
           selectedSize: chosenSize,
-          selectedColor: chosenColor,
+          selectedColor: product.color,
           requestSecondarySize: false,
-          secondarySize: product.sizes[1] || undefined,
+          secondarySize: undefined,
         },
       ]);
       if (bagFormError) setBagFormError(null);
@@ -325,33 +287,10 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
   };
 
   const handleUpdateItemSize = (productId: string, newSize: string) => {
-    setDraftChoicesByProductId((prev) => {
-      const product = products.find((p) => p.id === productId);
-      const current = prev[productId] || {
-        color: product ? getDefaultColorForProduct(product) : 'Preto',
-        size: newSize,
-      };
-      return { ...prev, [productId]: { ...current, size: newSize } };
-    });
+    setDraftSizesByProductId((prev) => ({ ...prev, [productId]: newSize }));
     setSelectedItems((prev) =>
       prev.map((it) =>
         it.product.id === productId ? { ...it, selectedSize: newSize } : it
-      )
-    );
-  };
-
-  const handleUpdateItemColor = (productId: string, newColor: string) => {
-    setDraftChoicesByProductId((prev) => {
-      const product = products.find((p) => p.id === productId);
-      const current = prev[productId] || {
-        color: newColor,
-        size: product ? getDefaultSizeForProduct(product) : 'M',
-      };
-      return { ...prev, [productId]: { ...current, color: newColor } };
-    });
-    setSelectedItems((prev) =>
-      prev.map((it) =>
-        it.product.id === productId ? { ...it, selectedColor: newColor } : it
       )
     );
   };
@@ -370,13 +309,15 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
     setSelectedItems((prev) =>
       prev.map((it) => {
         if (it.product.id !== productId) return it;
+        if (isBagOrAccessoryProduct(it.product)) {
+          return { ...it, requestSecondarySize: false, secondarySize: undefined };
+        }
         const willRequest = !it.requestSecondarySize;
-        const allSizes = getSizeOptionsForProduct(it.product, it.selectedSize);
-        const curIdx = allSizes.indexOf(it.selectedSize);
+        const curIdx = clothingSizeOptions.indexOf(it.selectedSize);
         const nextSize =
-          curIdx >= 0 && curIdx < allSizes.length - 1
-            ? allSizes[curIdx + 1]
-            : allSizes.find((s) => s !== it.selectedSize) || it.selectedSize;
+          curIdx >= 0 && curIdx < clothingSizeOptions.length - 1
+            ? clothingSizeOptions[curIdx + 1]
+            : clothingSizeOptions.find((s) => s !== it.selectedSize) || it.selectedSize;
         return {
           ...it,
           requestSecondarySize: willRequest,
@@ -983,11 +924,8 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-80 overflow-y-auto pr-1">
                       {selectedItems.map((item) => {
-                        const activeColor = item.selectedColor ?? item.product.color ?? 'Preto';
-                        const colorOptions = getColorOptionsForProduct(item.product, activeColor);
-                        const sizeOptions = getSizeOptionsForProduct(item.product, item.selectedSize);
-                        const trayCustomKey = `tray:${item.product.id}`;
-                        const isCustomColorMode = Boolean(customColorTargets[trayCustomKey]);
+                        const isBagOrAcc = isBagOrAccessoryProduct(item.product);
+                        const sizeOptions = getSizeOptionsForProduct(item.product);
 
                         return (
                           <div
@@ -1016,95 +954,59 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
 
                               <div className="flex items-center justify-between text-[11px]">
                                 <span className="text-[#7A6B73] truncate">
-                                  Padrão: {item.product.color || 'N/A'}
+                                  Cor: {item.product.color || 'Padrão'}
                                 </span>
                                 <span className="font-semibold text-[#181316] tabular-nums shrink-0">
                                   R$ {item.product.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                                 </span>
                               </div>
 
-                              <div className="grid grid-cols-2 gap-1.5 pt-0.5">
-                                <div>
-                                  <label className="text-[10px] text-[#5A4D54] block mb-0.5 font-medium">Cor:</label>
-                                  {isCustomColorMode ? (
-                                    <div className="flex items-center gap-1">
-                                      <input
-                                        type="text"
-                                        value={activeColor}
-                                        placeholder="Digite a cor"
-                                        onChange={(e) => handleUpdateItemColor(item.product.id, e.target.value)}
-                                        className="w-full min-w-0 text-[11px] py-0.5 px-1.5 bg-[#FAF6F7] border border-[#B84E67] rounded text-[#181316] focus:outline-none"
-                                      />
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          if (!activeColor.trim()) {
-                                            handleUpdateItemColor(item.product.id, getDefaultColorForProduct(item.product));
-                                          }
-                                          setCustomColorTargets((prev) => ({ ...prev, [trayCustomKey]: false }));
-                                        }}
-                                        className="text-[10px] px-1.5 py-0.5 rounded bg-stone-100 hover:bg-stone-200 text-stone-700 cursor-pointer shrink-0"
-                                        title="Voltar para lista de cores"
-                                      >
-                                        Lista
-                                      </button>
-                                    </div>
-                                  ) : (
+                              {isBagOrAcc ? (
+                                <div className="text-[11px] text-[#5A4D54] pt-0.5 flex items-center gap-1.5">
+                                  <span className="font-medium">Medida:</span>
+                                  <span className="bg-[#FDF2F4] text-[#B84E67] border border-[#F2DEE4] px-1.5 py-0.5 rounded font-bold text-[10px]">
+                                    {item.product.dimensionsCm ? `CM (${item.product.dimensionsCm})` : 'CM'}
+                                  </span>
+                                </div>
+                              ) : (
+                                <div className="flex items-center justify-between gap-2 pt-0.5">
+                                  <div className="flex items-center gap-1.5">
+                                    <label className="text-[10px] text-[#5A4D54] font-medium">Tam:</label>
                                     <select
-                                      value={activeColor || getDefaultColorForProduct(item.product)}
-                                      onChange={(e) => {
-                                        if (e.target.value === '__custom__') {
-                                          setCustomColorTargets((prev) => ({ ...prev, [trayCustomKey]: true }));
-                                        } else {
-                                          handleUpdateItemColor(item.product.id, e.target.value);
-                                        }
-                                      }}
-                                      className="w-full text-[11px] py-0.5 px-1.5 bg-[#FAF6F7] border border-[#F0D5DD] rounded text-[#181316] font-medium cursor-pointer"
+                                      value={clothingSizeOptions.includes(item.selectedSize) ? item.selectedSize : 'M'}
+                                      onChange={(e) => handleUpdateItemSize(item.product.id, e.target.value)}
+                                      className="text-[11px] py-0.5 px-1.5 bg-[#FAF6F7] border border-[#F0D5DD] rounded text-[#181316] font-semibold cursor-pointer"
                                     >
-                                      {colorOptions.map((c) => (
-                                        <option key={c} value={c}>{c}</option>
+                                      {sizeOptions.map((sz) => (
+                                        <option key={sz} value={sz}>{sz}</option>
                                       ))}
-                                      <option value="__custom__">+ Outra cor...</option>
                                     </select>
-                                  )}
-                                </div>
+                                  </div>
 
-                                <div>
-                                  <label className="text-[10px] text-[#5A4D54] block mb-0.5 font-medium">Tam:</label>
-                                  <select
-                                    value={item.selectedSize}
-                                    onChange={(e) => handleUpdateItemSize(item.product.id, e.target.value)}
-                                    className="w-full text-[11px] py-0.5 px-1.5 bg-[#FAF6F7] border border-[#F0D5DD] rounded text-[#181316] font-medium cursor-pointer"
-                                  >
-                                    {sizeOptions.map((sz) => (
-                                      <option key={sz} value={sz}>{sz}</option>
-                                    ))}
-                                  </select>
+                                  <div className="flex items-center gap-1.5">
+                                    <label className="flex items-center gap-1 text-[10px] text-[#5A4D54] cursor-pointer">
+                                      <input
+                                        type="checkbox"
+                                        checked={item.requestSecondarySize || false}
+                                        onChange={() => handleToggleSecondarySize(item.product.id)}
+                                        className="rounded text-[#B84E67]"
+                                      />
+                                      <span>+ Reserva</span>
+                                    </label>
+                                    {item.requestSecondarySize && (
+                                      <select
+                                        value={item.secondarySize || ''}
+                                        onChange={(e) => handleUpdateSecondarySize(item.product.id, e.target.value)}
+                                        className="text-[10px] py-0.5 px-1 bg-[#FDF2F4] border border-[#F2BAC7] rounded text-[#B84E67] font-semibold cursor-pointer"
+                                      >
+                                        {sizeOptions.map((sz) => (
+                                          <option key={sz} value={sz}>{sz}</option>
+                                        ))}
+                                      </select>
+                                    )}
+                                  </div>
                                 </div>
-                              </div>
-
-                              <div className="flex items-center justify-between gap-2 pt-0.5">
-                                <label className="flex items-center gap-1 text-[10px] text-[#5A4D54] cursor-pointer">
-                                  <input
-                                    type="checkbox"
-                                    checked={item.requestSecondarySize || false}
-                                    onChange={() => handleToggleSecondarySize(item.product.id)}
-                                    className="rounded text-[#B84E67]"
-                                  />
-                                  <span>+ Tam. Reserva</span>
-                                </label>
-                                {item.requestSecondarySize && (
-                                  <select
-                                    value={item.secondarySize || ''}
-                                    onChange={(e) => handleUpdateSecondarySize(item.product.id, e.target.value)}
-                                    className="text-[10px] py-0.5 px-1.5 bg-[#FDF2F4] border border-[#F2BAC7] rounded text-[#B84E67] font-semibold cursor-pointer"
-                                  >
-                                    {sizeOptions.map((sz) => (
-                                      <option key={sz} value={sz}>{sz}</option>
-                                    ))}
-                                  </select>
-                                )}
-                              </div>
+                              )}
                             </div>
                           </div>
                         );
@@ -1118,18 +1020,14 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                   {filteredProducts.map((prod) => {
                     const selectedItem = selectedItems.find((it) => it.product.id === prod.id);
                     const isSelected = Boolean(selectedItem);
-                    const draft = draftChoicesByProductId[prod.id];
-                    const currentColor = selectedItem
-                      ? (selectedItem.selectedColor ?? getDefaultColorForProduct(prod))
-                      : (draft?.color ?? getDefaultColorForProduct(prod));
-                    const currentSize = selectedItem
+                    const isBagOrAcc = isBagOrAccessoryProduct(prod);
+                    const sizeOptions = getSizeOptionsForProduct(prod);
+                    const rawSize = selectedItem
                       ? selectedItem.selectedSize
-                      : (draft?.size ?? getDefaultSizeForProduct(prod));
-
-                    const colorOptions = getColorOptionsForProduct(prod, currentColor);
-                    const sizeOptions = getSizeOptionsForProduct(prod, currentSize);
-                    const cardCustomKey = `card:${prod.id}`;
-                    const isCardCustomColor = Boolean(customColorTargets[cardCustomKey]);
+                      : (draftSizesByProductId[prod.id] ?? getDefaultSizeForProduct(prod));
+                    const currentSize = isBagOrAcc
+                      ? 'CM'
+                      : (clothingSizeOptions.includes(rawSize) ? rawSize : 'M');
 
                     return (
                       <div
@@ -1154,7 +1052,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                               {prod.name}
                             </h3>
                             <div className="text-[11px] text-[#7A6B73] mt-0.5">
-                              Cor original: {prod.color || 'Única'}
+                              Cor: {prod.color || 'Padrão'}
                             </div>
                             <div className="text-xs font-bold text-[#181316] mt-1">
                               R$ {prod.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
@@ -1162,69 +1060,37 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                           </div>
                         </div>
 
-                        {/* Seletores de Cor e Tamanho para a Vendedora */}
-                        <div className="mt-2.5 grid grid-cols-2 gap-2 bg-[#FAF6F7] p-2 rounded-xl border border-[#F2DEE4]">
-                          <div>
-                            <label className="text-[10px] font-semibold text-[#5A4D54] block mb-0.5">
-                              Cor na mala
-                            </label>
-                            {isCardCustomColor ? (
-                              <div className="flex items-center gap-1">
-                                <input
-                                  type="text"
-                                  value={currentColor}
-                                  placeholder="Digite a cor"
-                                  onChange={(e) => handleUpdateItemColor(prod.id, e.target.value)}
-                                  className="w-full min-w-0 text-[11px] px-1.5 py-1 bg-white border border-[#B84E67] rounded-md text-[#181316] focus:outline-none"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (!currentColor.trim()) {
-                                      handleUpdateItemColor(prod.id, getDefaultColorForProduct(prod));
-                                    }
-                                    setCustomColorTargets((prev) => ({ ...prev, [cardCustomKey]: false }));
-                                  }}
-                                  className="text-[10px] px-1.5 py-1 rounded-md bg-stone-200 hover:bg-stone-300 text-stone-700 cursor-pointer shrink-0"
-                                  title="Voltar para lista de cores"
-                                >
-                                  Lista
-                                </button>
-                              </div>
-                            ) : (
-                              <select
-                                value={currentColor || getDefaultColorForProduct(prod)}
-                                onChange={(e) => {
-                                  if (e.target.value === '__custom__') {
-                                    setCustomColorTargets((prev) => ({ ...prev, [cardCustomKey]: true }));
-                                  } else {
-                                    handleUpdateItemColor(prod.id, e.target.value);
-                                  }
-                                }}
-                                className="w-full text-[11px] px-1.5 py-1 bg-white border border-[#F0D5DD] rounded-md text-[#181316] font-medium cursor-pointer focus:outline-none focus:border-[#B84E67]"
-                              >
-                                {colorOptions.map((c) => (
-                                  <option key={c} value={c}>{c}</option>
-                                ))}
-                                <option value="__custom__">+ Outra cor...</option>
-                              </select>
-                            )}
-                          </div>
+                        {/* Seleção de Tamanho para a Vendedora (P, M, G1, G2, G3 ou CM) */}
+                        <div className="mt-2.5 bg-[#FAF6F7] p-2 rounded-xl border border-[#F2DEE4] flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-semibold text-[#5A4D54] shrink-0">
+                            {isBagOrAcc ? 'Medida:' : 'Tamanho:'}
+                          </span>
 
-                          <div>
-                            <label className="text-[10px] font-semibold text-[#5A4D54] block mb-0.5">
-                              Tamanho
-                            </label>
-                            <select
-                              value={currentSize}
-                              onChange={(e) => handleUpdateItemSize(prod.id, e.target.value)}
-                              className="w-full text-[11px] px-1.5 py-1 bg-white border border-[#F0D5DD] rounded-md text-[#181316] font-medium cursor-pointer focus:outline-none focus:border-[#B84E67]"
-                            >
-                              {sizeOptions.map((sz) => (
-                                <option key={sz} value={sz}>{sz}</option>
-                              ))}
-                            </select>
-                          </div>
+                          {isBagOrAcc ? (
+                            <span className="text-[11px] font-bold text-[#B84E67] bg-white border border-[#F0D5DD] px-2 py-0.5 rounded-md">
+                              {prod.dimensionsCm ? `CM (${prod.dimensionsCm})` : 'CM'}
+                            </span>
+                          ) : (
+                            <div className="flex flex-wrap items-center justify-end gap-1">
+                              {sizeOptions.map((sz) => {
+                                const isActiveSize = currentSize === sz;
+                                return (
+                                  <button
+                                    key={sz}
+                                    type="button"
+                                    onClick={() => handleUpdateItemSize(prod.id, sz)}
+                                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-colors cursor-pointer border ${
+                                      isActiveSize
+                                        ? 'bg-[#B84E67] text-white border-[#B84E67] shadow-2xs'
+                                        : 'bg-white text-[#181316] border-[#F0D5DD] hover:border-[#B84E67] hover:text-[#B84E67]'
+                                    }`}
+                                  >
+                                    {sz}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
 
                         <div className="mt-2.5 pt-2.5 border-t border-[#F0D5DD] flex items-center justify-between gap-2">
