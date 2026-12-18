@@ -71,21 +71,21 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Zone 1: Brand Wordmark with Emblem Icon on the upper-left */}
           <button
             onClick={handleGoToStore}
-            className="text-left group cursor-pointer flex items-center shrink-0"
+            className="text-left group cursor-pointer flex items-center min-w-0"
             aria-label={`Ir para página inicial ${currentStore.name}`}
           >
             {currentStore.logoUrl ? (
-              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <div className="flex items-center gap-3 sm:gap-4 min-w-0">
                 <img
                   src={currentStore.logoUrl}
                   alt={`Logomarca ${currentStore.name}`}
-                  className="h-10 sm:h-12 md:h-14 w-auto max-w-[160px] sm:max-w-[210px] object-contain rounded-lg shrink-0"
+                  className="h-12 sm:h-16 md:h-20 w-auto max-w-[140px] sm:max-w-[200px] object-contain rounded-lg shrink-0"
                 />
                 <div className="leading-tight min-w-0">
-                  <div className="font-editorial text-base sm:text-lg font-bold text-[#181316] tracking-tight group-hover:text-[#B84E67] transition-colors truncate">
+                  <div className="font-editorial text-lg sm:text-2xl md:text-[28px] font-bold text-[#181316] tracking-tight group-hover:text-[#B84E67] transition-colors line-clamp-2">
                     {currentStore.name}
                   </div>
-                  <div className="text-[10px] uppercase tracking-widest text-[#B84E67] font-semibold truncate">
+                  <div className="text-[11px] sm:text-xs uppercase tracking-widest text-[#B84E67] font-semibold truncate mt-0.5">
                     {currentStore.city || 'Provador Digital'}
                   </div>
                 </div>
@@ -93,15 +93,15 @@ export const Header: React.FC<HeaderProps> = ({
             ) : isDefaultStore ? (
               <JoBolsasLogo variant="full" size="md" />
             ) : (
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-[#181316] to-[#3A2D35] flex items-center justify-center text-white font-editorial text-xl font-bold shadow-sm border border-[#F2BAC7]/40 shrink-0">
+              <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                <div className="w-12 h-12 sm:w-16 sm:h-16 md:w-20 md:h-20 rounded-xl bg-gradient-to-br from-[#181316] to-[#3A2D35] flex items-center justify-center text-white font-editorial text-xl sm:text-2xl md:text-3xl font-bold shadow-sm border border-[#F2BAC7]/40 shrink-0">
                   {currentStore.name.charAt(0)}
                 </div>
-                <div className="leading-tight">
-                  <div className="font-editorial text-base sm:text-lg font-bold text-[#181316] tracking-tight group-hover:text-[#B84E67] transition-colors">
+                <div className="leading-tight min-w-0">
+                  <div className="font-editorial text-lg sm:text-2xl md:text-[28px] font-bold text-[#181316] tracking-tight group-hover:text-[#B84E67] transition-colors line-clamp-2">
                     {currentStore.name}
                   </div>
-                  <div className="text-[10px] uppercase tracking-widest text-[#B84E67] font-semibold">
+                  <div className="text-[11px] sm:text-xs uppercase tracking-widest text-[#B84E67] font-semibold truncate mt-0.5">
                     {currentStore.city || 'Provador Digital'}
                   </div>
                 </div>
