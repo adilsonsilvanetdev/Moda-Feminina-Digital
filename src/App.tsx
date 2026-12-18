@@ -1,6 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Header } from './components/Header';
-import { Hero } from './components/Hero';
 import { HowItWorks } from './components/HowItWorks';
 import { ProductCard } from './components/ProductCard';
 import { ProductQuickViewModal } from './components/ProductQuickViewModal';
@@ -1588,16 +1587,12 @@ function AppContent() {
             </div>
           </section>
 
-          {/* 4 - SEÇÃO DAS INFORMAÇÕES DO PROVADOR DO TÍTULO "SUA MALA DE BOLSAS" EM DIANTE */}
-          <section id="provador-info" className="scroll-mt-28">
-            {/* Hero Section */}
-          <Hero
-            onExploreCatalog={scrollToProductPhotos}
-          />
+          {/* 4 - SEÇÃO DAS INFORMAÇÕES DO PROVADOR ("COMO FUNCIONA O PROVADOR") */}
+          <section id="provador-info" className="scroll-mt-28 mt-6">
             {/* How it works 4-step Section */}
-          <HowItWorks
-            onExploreCatalog={scrollToProductPhotos}
-          />
+            <HowItWorks
+              onExploreCatalog={scrollToProductPhotos}
+            />
           </section>
 
 

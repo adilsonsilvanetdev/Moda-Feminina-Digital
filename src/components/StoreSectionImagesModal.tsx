@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Upload, RotateCcw, Image as ImageIcon, Check, Link as LinkIcon } from 'lucide-react';
 import { StoreConfig } from '../types';
-import { HERO_IMAGE, MALA_DIGITAL_IMAGE } from '../data/products';
+import { MALA_DIGITAL_IMAGE } from '../data/products';
 import { compressImageFile } from '../utils/productStorage';
 
 interface StoreSectionImagesModalProps {
@@ -16,7 +16,7 @@ interface StoreSectionImagesModalProps {
   onShowToast?: (message: string) => void;
 }
 
-type SectionKey = 'collectionImageUrl' | 'heroImageUrl' | 'malaSectionImageUrl';
+type SectionKey = 'collectionImageUrl' | 'malaSectionImageUrl';
 
 const SECTION_ITEMS: Array<{
   key: SectionKey;
@@ -31,13 +31,6 @@ const SECTION_ITEMS: Array<{
     subtitle: 'Foto lateral da seção Coleção da loja',
     defaultImage: '/images/foto_principal_jo_bolsas.jpg',
     aspectHint: 'Retrato ou quadrada (ex: 3:4)',
-  },
-  {
-    key: 'heroImageUrl',
-    title: 'O Provador Mais Glamouroso é o Seu Próprio Closet',
-    subtitle: 'Foto principal da capa do Provador',
-    defaultImage: HERO_IMAGE,
-    aspectHint: 'Paisagem (ex: 4:3)',
   },
   {
     key: 'malaSectionImageUrl',
@@ -57,7 +50,6 @@ export const StoreSectionImagesModal: React.FC<StoreSectionImagesModalProps> = (
 }) => {
   const [formValues, setFormValues] = useState<Record<SectionKey, string>>({
     collectionImageUrl: store.collectionImageUrl || '',
-    heroImageUrl: store.heroImageUrl || '',
     malaSectionImageUrl: store.malaSectionImageUrl || '',
   });
   const [uploadingKey, setUploadingKey] = useState<SectionKey | null>(null);
@@ -65,7 +57,6 @@ export const StoreSectionImagesModal: React.FC<StoreSectionImagesModalProps> = (
 
   const fileInputRefs = useRef<Record<SectionKey, HTMLInputElement | null>>({
     collectionImageUrl: null,
-    heroImageUrl: null,
     malaSectionImageUrl: null,
   });
 
@@ -73,7 +64,6 @@ export const StoreSectionImagesModal: React.FC<StoreSectionImagesModalProps> = (
     if (isOpen) {
       setFormValues({
         collectionImageUrl: store.collectionImageUrl || '',
-        heroImageUrl: store.heroImageUrl || '',
         malaSectionImageUrl: store.malaSectionImageUrl || '',
       });
       setUploadError(null);
@@ -115,7 +105,7 @@ export const StoreSectionImagesModal: React.FC<StoreSectionImagesModalProps> = (
     e.preventDefault();
     onSaveImages({
       collectionImageUrl: formValues.collectionImageUrl.trim() || undefined,
-      heroImageUrl: formValues.heroImageUrl.trim() || undefined,
+      heroImageUrl: store.heroImageUrl || undefined,
       malaSectionImageUrl: formValues.malaSectionImageUrl.trim() || undefined,
     });
     onClose();
