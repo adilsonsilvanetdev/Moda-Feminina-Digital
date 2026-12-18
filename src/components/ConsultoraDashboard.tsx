@@ -265,6 +265,12 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
     if (existsIndex >= 0) {
       setSelectedItems((prev) => prev.filter((it) => it.product.id !== product.id));
     } else {
+      if (product.inStock === false) {
+        onShowToast?.(
+          `"${product.name}" está indisponível (reservada) e não pode ser escolhida.`
+        );
+        return;
+      }
       const maxLimit = currentStore.maxMalaItems || MAX_MALA_ITEMS;
       if (selectedItems.length >= maxLimit) {
         if (onShowToast) onShowToast(`A mala atingiu o limite de ${maxLimit} peças.`);
@@ -1015,11 +1021,37 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                   </div>
                 )}
 
+                {/* Aviso caso existam peças reservadas sem pedido ativo */}
+                {orphanedReservedProducts.length > 0 && onReleaseOrphanedProducts && (
+                  <div className="bg-amber-50 border border-amber-300 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="flex items-start gap-2 text-xs text-amber-950">
+                      <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <span>
+                        <strong>{orphanedReservedProducts.length}</strong>{' '}
+                        {orphanedReservedProducts.length === 1
+                          ? 'peça está indisponível (reservada) sem pedido vinculado e não pode ser escolhida.'
+                          : 'peças estão indisponíveis (reservadas) sem pedido vinculado e não podem ser escolhidas.'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onReleaseOrphanedProducts(orphanedReservedProducts.map((p) => p.id))
+                      }
+                      className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      <span>Liberar para Escolha ({orphanedReservedProducts.length})</span>
+                    </button>
+                  </div>
+                )}
+
                 {/* Product Catalog Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   {filteredProducts.map((prod) => {
                     const selectedItem = selectedItems.find((it) => it.product.id === prod.id);
                     const isSelected = Boolean(selectedItem);
+                    const isUnavailable = prod.inStock === false && !isSelected;
                     const isBagOrAcc = isBagOrAccessoryProduct(prod);
                     const sizeOptions = getSizeOptionsForProduct(prod);
                     const rawSize = selectedItem
@@ -1032,22 +1064,34 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                     return (
                       <div
                         key={prod.id}
-                        className={`p-3.5 rounded-2xl border transition-all bg-white flex flex-col justify-between ${
+                        className={`p-3.5 rounded-2xl border transition-all flex flex-col justify-between ${
                           isSelected
-                            ? 'border-[#B84E67] ring-2 ring-[#B84E67]/20 shadow-sm'
-                            : 'border-[#F2DEE4] hover:border-[#D87F95]'
+                            ? 'bg-white border-[#B84E67] ring-2 ring-[#B84E67]/20 shadow-sm'
+                            : isUnavailable
+                            ? 'bg-amber-50/40 border-amber-200 opacity-90'
+                            : 'bg-white border-[#F2DEE4] hover:border-[#D87F95]'
                         }`}
                       >
                         <div className="flex gap-3">
                           <img
                             src={prod.image}
                             alt={prod.name}
-                            className="w-16 h-20 object-cover rounded-xl bg-stone-100 shrink-0 border border-[#F0D5DD]"
+                            className={`w-16 h-20 object-cover rounded-xl bg-stone-100 shrink-0 border border-[#F0D5DD] ${
+                              isUnavailable ? 'opacity-65 grayscale-[20%]' : ''
+                            }`}
                           />
                           <div className="min-w-0 flex-1">
-                            <span className="text-[10px] uppercase font-bold text-[#B84E67] block">
-                              {prod.category}
-                            </span>
+                            <div className="flex items-start justify-between gap-1.5">
+                              <span className="text-[10px] uppercase font-bold text-[#B84E67] block">
+                                {prod.category}
+                              </span>
+                              {isUnavailable && (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-100 border border-amber-300 text-amber-900 text-[9px] font-bold shrink-0">
+                                  <Clock className="w-2.5 h-2.5 text-amber-700" />
+                                  <span>Indisponível</span>
+                                </span>
+                              )}
+                            </div>
                             <h3 className="text-xs font-semibold text-[#181316] line-clamp-2 mt-0.5">
                               {prod.name}
                             </h3>
@@ -1057,11 +1101,16 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                             <div className="text-xs font-bold text-[#181316] mt-1">
                               R$ {prod.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                             </div>
+                            {isUnavailable && (
+                              <div className="text-[10px] text-amber-800 font-medium mt-1">
+                                Peça reservada — não pode ser escolhida para outra mala.
+                              </div>
+                            )}
                           </div>
                         </div>
 
                         {/* Seleção de Tamanho para a Vendedora (P, M, G1, G2, G3 ou CM) */}
-                        <div className="mt-2.5 bg-[#FAF6F7] p-2 rounded-xl border border-[#F2DEE4] flex items-center justify-between gap-2">
+                        <div className={`mt-2.5 bg-[#FAF6F7] p-2 rounded-xl border border-[#F2DEE4] flex items-center justify-between gap-2 ${isUnavailable ? 'opacity-60' : ''}`}>
                           <span className="text-[10px] font-semibold text-[#5A4D54] shrink-0">
                             {isBagOrAcc ? 'Medida:' : 'Tamanho:'}
                           </span>
@@ -1078,11 +1127,14 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                                   <button
                                     key={sz}
                                     type="button"
+                                    disabled={isUnavailable}
                                     onClick={() => handleUpdateItemSize(prod.id, sz)}
-                                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-colors cursor-pointer border ${
-                                      isActiveSize
-                                        ? 'bg-[#B84E67] text-white border-[#B84E67] shadow-2xs'
-                                        : 'bg-white text-[#181316] border-[#F0D5DD] hover:border-[#B84E67] hover:text-[#B84E67]'
+                                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-colors border ${
+                                      isUnavailable
+                                        ? 'bg-stone-100 text-stone-400 border-stone-200 cursor-not-allowed'
+                                        : isActiveSize
+                                        ? 'bg-[#B84E67] text-white border-[#B84E67] shadow-2xs cursor-pointer'
+                                        : 'bg-white text-[#181316] border-[#F0D5DD] hover:border-[#B84E67] hover:text-[#B84E67] cursor-pointer'
                                     }`}
                                   >
                                     {sz}
@@ -1125,27 +1177,39 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                             </span>
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() => handleToggleProduct(prod)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1 shrink-0 ${
-                              isSelected
-                                ? 'bg-[#181316] text-[#F5BAC7]'
-                                : 'bg-[#FAF6F7] text-[#181316] border border-[#F0D5DD] hover:bg-[#FDF2F4] hover:text-[#B84E67]'
-                            }`}
-                          >
-                            {isSelected ? (
-                              <>
-                                <Check className="w-3.5 h-3.5" />
-                                <span>Na Mala</span>
-                              </>
-                            ) : (
-                              <>
-                                <Plus className="w-3.5 h-3.5" />
-                                <span>Adicionar</span>
-                              </>
-                            )}
-                          </button>
+                          {isUnavailable ? (
+                            <button
+                              type="button"
+                              disabled
+                              title="Peça indisponível (reservada) — não pode ser adicionada à mala"
+                              className="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 shrink-0 bg-amber-100 text-amber-800 border border-amber-300 cursor-not-allowed"
+                            >
+                              <Lock className="w-3 h-3" />
+                              <span>Indisponível</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleProduct(prod)}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1 shrink-0 ${
+                                isSelected
+                                  ? 'bg-[#181316] text-[#F5BAC7]'
+                                  : 'bg-[#FAF6F7] text-[#181316] border border-[#F0D5DD] hover:bg-[#FDF2F4] hover:text-[#B84E67]'
+                              }`}
+                            >
+                              {isSelected ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5" />
+                                  <span>Na Mala</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Plus className="w-3.5 h-3.5" />
+                                  <span>Adicionar</span>
+                                </>
+                              )}
+                            </button>
+                          )}
                         </div>
                       </div>
                     );
