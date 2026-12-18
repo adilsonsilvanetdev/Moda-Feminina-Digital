@@ -7,7 +7,6 @@ import {
   DEFAULT_STORE_PIN,
   getStoredStores, 
   saveStoredStores, 
-  getStoredCurrentStoreSlug, 
   saveStoredCurrentStoreSlug 
 } from '../data/defaultStores';
 import { isSupabaseConfigured } from '../services/supabaseClient';
@@ -47,7 +46,8 @@ function resolveExplicitStoreSlugFromLocation(availableStores: StoreConfig[]): s
       const urlParams = new URLSearchParams(window.location.search);
       const queryLoja = urlParams.get('loja') || urlParams.get('store');
       if (queryLoja && queryLoja.trim()) {
-        return queryLoja.toLowerCase().trim();
+        const cleanQuery = queryLoja.toLowerCase().trim();
+        return cleanQuery === 'loja1' ? DEFAULT_STORE_SLUG : cleanQuery;
       }
 
       const queryDomain = urlParams.get('dominio') || urlParams.get('domain');
@@ -86,6 +86,7 @@ function resolveExplicitStoreSlugFromLocation(availableStores: StoreConfig[]): s
         hostname === '127.0.0.1' ||
         hostname.endsWith('.run.app') ||
         hostname.endsWith('.web.app') ||
+        hostname.endsWith('.vercel.app') ||
         hostname.endsWith('.github.dev');
 
       if (!isLocalOrPreview) {
@@ -127,14 +128,15 @@ function resolveExplicitStoreSlugFromLocation(availableStores: StoreConfig[]): s
 }
 
 /**
- * Função segura e à prova de falhas para detectar a loja inicial
+ * Função segura e à prova de falhas para detectar a loja inicial.
+ * Na URL raiz (sem ?loja= e sem domínio próprio), abre sempre a Loja 1 padrão (jo-bolsas).
  */
 function resolveInitialStoreSlug(availableStores: StoreConfig[]): string {
   const explicitMatch = resolveExplicitStoreSlugFromLocation(availableStores);
   if (explicitMatch) {
-    return explicitMatch;
+    return explicitMatch === 'loja1' ? DEFAULT_STORE_SLUG : explicitMatch;
   }
-  return getStoredCurrentStoreSlug() || DEFAULT_STORE_SLUG;
+  return DEFAULT_STORE_SLUG;
 }
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
