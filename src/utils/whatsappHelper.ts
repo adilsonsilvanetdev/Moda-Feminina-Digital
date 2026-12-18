@@ -80,18 +80,18 @@ export function buildProductPurchaseWhatsAppLink(
     : `💰 *Valor:* R$ ${priceFormatted}`;
 
   const text = [
-    `✨ *${storeName}* ✨`,
+    `*${storeName}*`,
     ``,
     `Olá, *${consultantName}*! Gostaria de *comprar* a seguinte peça do catálogo:`,
     ``,
-    `🛍️ *Produto:* ${product.name}`,
-    promoLine,
-    `📏 *Tamanho / Medida:* ${sizeText}`,
-    `🎨 *Cor:* ${product.color}`,
-    `🧵 *Tecido/Material:* ${product.fabric}`,
-    `🏷️ *Referência:* #${product.id}`,
+    `*Produto:* ${product.name}`,
+    promoLine.replace('💰 ', ''),
+    `*Tamanho / Medida:* ${sizeText}`,
+    `*Cor:* ${product.color}`,
+    `*Tecido/Material:* ${product.fabric}`,
+    `*Referência:* #${product.id}`,
     ``,
-    `Por favor, me confirme a disponibilidade para envio/retirada e a forma de pagamento! 🤍`,
+    `Por favor, me confirme a disponibilidade para envio/retirada e a forma de pagamento!`,
   ].join('\n');
 
   return `https://wa.me/${targetPhone}?text=${encodeURIComponent(text)}`;
@@ -110,10 +110,10 @@ export function buildProductConsultationWhatsAppLink(
   const priceFormatted = product.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
 
   const text = [
-    `✨ *${storeName}* ✨`,
+    `*${storeName}*`,
     ``,
     `Olá, *${consultantName}*! Gostaria de consultar detalhes da peça *${product.name}* (R$ ${priceFormatted} - Ref #${product.id}).`,
-    `Gostaria de saber mais sobre caimento, medidas e disponibilidade. 🤍`,
+    `Gostaria de saber mais sobre caimento, medidas e disponibilidade.`,
   ].join('\n');
 
   return `https://wa.me/${targetPhone}?text=${encodeURIComponent(text)}`;
@@ -155,29 +155,29 @@ export function getClientOrderPlainText(
 
   const isPickup = order.deliveryType === 'pickup' || !order.address || order.address.toLowerCase().includes('retirada');
   const locationLines = isPickup
-    ? [`📍 *Modalidade:* Retirada presencial na loja física (${storeLocation})`]
+    ? [`*Modalidade:* Retirada presencial na loja física (${storeLocation})`]
     : [
-        `📍 *Modalidade:* Entrega em domicílio`,
-        `📍 *Endereço de Entrega:* ${order.address}${order.neighborhood ? `, ${order.neighborhood}` : ''}${order.city ? ` - ${order.city}` : ''}`,
-        ...(order.deliveryInstructions ? [`📍 *Ponto de Referência:* ${order.deliveryInstructions}`] : [])
+        `*Modalidade:* Entrega em domicílio`,
+        `*Endereço de Entrega:* ${order.address}${order.neighborhood ? `, ${order.neighborhood}` : ''}${order.city ? ` - ${order.city}` : ''}`,
+        ...(order.deliveryInstructions ? [`*Ponto de Referência:* ${order.deliveryInstructions}`] : [])
       ];
 
   return [
-    `✨ *${storeName} - Mala Digital* ✨`,
+    `*${storeName} - Mala Digital*`,
     ``,
-    `Olá, *${order.customerName}*! Aqui é a *${consultantName}* da *${storeName}* 🤍`,
+    `Olá, *${order.customerName}*! Aqui é a *${consultantName}* da *${storeName}*.`,
     `Recebi seu pedido de mala para provar em casa e já estou separando suas peças e bolsas com todo carinho!`,
     ``,
-    `📋 *Protocolo da Mala:* N° ${order.id}`,
-    `🗓 *Data Agendada:* ${order.scheduledDate} (${order.scheduledTimeSlot})`,
+    `*Protocolo da Mala:* N° ${order.id}`,
+    `*Data Agendada:* ${order.scheduledDate} (${order.scheduledTimeSlot})`,
     ...locationLines,
-    `👜 *Quantidade:* ${order.items.length} itens na mala`,
+    `*Quantidade:* ${order.items.length} itens na mala`,
     ``,
     `*ITENS SELECIONADOS:*`,
     itemsList || 'Nenhum item selecionado.',
     ``,
-    `💰 *Total Consignado:* R$ ${totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
-    `ℹ️ *Lembrete:* Você tem ${trialHours}h para provar no seu espelho com tranquilidade e só acerta o que decidir ficar!`,
+    `*Total Consignado:* R$ ${totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
+    `*Lembrete:* Você tem ${trialHours}h para provar no seu espelho com tranquilidade e só acerta o que decidir ficar!`,
     ``,
     `Qualquer dúvida estou à sua disposição por aqui!`,
   ].join('\n');
@@ -219,30 +219,30 @@ export function getClientToStoreOrderPlainText(
 
   const isPickup = order.deliveryType === "pickup" || !order.address || order.address.toLowerCase().includes("retirada");
   const locationLines = isPickup
-    ? [`📍 *Modalidade:* Retirada presencial na loja física (${storeLocation})`]
+    ? [`*Modalidade:* Retirada presencial na loja física (${storeLocation})`]
     : [
-        `📍 *Modalidade:* Entrega em domicílio`,
-        `📍 *Endereço de Entrega:* ${order.address}${order.neighborhood ? `, ${order.neighborhood}` : ""}${order.city ? ` - ${order.city}` : ""}`,
-        ...(order.deliveryInstructions ? [`📍 *Ponto de Referência:* ${order.deliveryInstructions}`] : [])
+        `*Modalidade:* Entrega em domicílio`,
+        `*Endereço de Entrega:* ${order.address}${order.neighborhood ? `, ${order.neighborhood}` : ""}${order.city ? ` - ${order.city}` : ""}`,
+        ...(order.deliveryInstructions ? [`*Ponto de Referência:* ${order.deliveryInstructions}`] : [])
       ];
 
   return [
-    `✨ *${storeName} - Novo Agendamento de Mala* ✨`,
+    `*${storeName} - Novo Agendamento de Mala*`,
     ``,
-    `Olá, *${consultantName}*! Me chamo *${order.customerName}* (WhatsApp: ${order.customerPhone}) e acabei de agendar minha mala pelo site! 🤍`,
+    `Olá, *${consultantName}*! Me chamo *${order.customerName}* (WhatsApp: ${order.customerPhone}) e acabei de agendar minha mala pelo site!`,
     ``,
-    `📋 *Protocolo da Mala:* N° ${order.id}`,
-    `🗓 *Data Agendada:* ${order.scheduledDate} (${order.scheduledTimeSlot})`,
+    `*Protocolo da Mala:* N° ${order.id}`,
+    `*Data Agendada:* ${order.scheduledDate} (${order.scheduledTimeSlot})`,
     ...locationLines,
-    `👜 *Quantidade:* ${order.items.length} itens na mala`,
+    `*Quantidade:* ${order.items.length} itens na mala`,
     ``,
     `*ITENS SELECIONADOS NO SITE:*`,
     itemsList || "Nenhum item selecionado.",
     ``,
-    `💰 *Total Consignado:* R$ ${totalValue.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`,
-    `ℹ️ *Modalidade:* Provador em casa por ${trialHours} horas (só acerto as peças que decidir ficar)`,
+    `*Total Consignado:* R$ ${totalValue.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`,
+    `*Modalidade:* Provador em casa por ${trialHours} horas (só acerto as peças que decidir ficar)`,
     ``,
-    `Por favor, me confirme o recebimento do agendamento! Muito obrigada! 🤍`,
+    `Por favor, me confirme o recebimento do agendamento! Muito obrigada!`,
   ].join("\n");
 }
 
@@ -305,39 +305,31 @@ export function getStylistOrderPlainText(
 
   const totalValue = order.items.reduce((acc, it) => acc + it.product.price, 0);
 
-  const letterText =
-    customLetter ||
-    order.stylistNote ||
-    'Preparei uma seleção especial de bolsas e peças exclusivas pensando em você para provar com calma em casa!';
-
   const isPickup = order.deliveryType === 'pickup' || !order.address || order.address.toLowerCase().includes('retirada');
   const locationLines = isPickup
-    ? [`📍 *Modalidade:* Retirada presencial na loja física (${storeLocation})`]
+    ? [`*Modalidade:* Retirada presencial na loja física (${storeLocation})`]
     : [
-        `📍 *Modalidade:* Entrega em domicílio`,
-        `📍 *Endereço de Entrega:* ${order.address}${order.neighborhood ? `, ${order.neighborhood}` : ''}${order.city ? ` - ${order.city}` : ''}`,
-        ...(order.deliveryInstructions ? [`📍 *Ponto de Referência:* ${order.deliveryInstructions}`] : [])
+        `*Modalidade:* Entrega em domicílio`,
+        `*Endereço de Entrega:* ${order.address}${order.neighborhood ? `, ${order.neighborhood}` : ''}${order.city ? ` - ${order.city}` : ''}`,
+        ...(order.deliveryInstructions ? [`*Ponto de Referência:* ${order.deliveryInstructions}`] : [])
       ];
 
   return [
-    `✨ *${storeName} - Mala Digital* ✨`,
+    `*${storeName} - Mala Digital*`,
     ``,
-    `Olá, *${order.customerName}*! Aqui é a *${consultantName}* da *${storeName}* 🤍`,
+    `Olá, *${order.customerName}*! Aqui é a *${consultantName}* da *${storeName}*.`,
     `Preparei sua *Mala N° ${order.id}* com *${order.items.length} itens* exclusivos para seu provador de ${trialHours} horas!`,
     ``,
-    `💌 *Recadinho da ${consultantName}:*`,
-    `"${letterText}"`,
-    ``,
-    `📋 *Protocolo da Mala:* N° ${order.id}`,
-    `🗓 *Data Agendada:* ${order.scheduledDate} (${order.scheduledTimeSlot})`,
+    `*Protocolo da Mala:* N° ${order.id}`,
+    `*Data Agendada:* ${order.scheduledDate} (${order.scheduledTimeSlot})`,
     ...locationLines,
-    `👜 *Quantidade:* ${order.items.length} itens na mala`,
+    `*Quantidade:* ${order.items.length} itens na mala`,
     ``,
     `*ITENS DA SUA MALA:*`,
     itemsList || 'Nenhum item selecionado.',
     ``,
-    `💰 *Total Consignado:* R$ ${totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
-    `ℹ️ *Lembrete:* Você tem ${trialHours} horas para provar com seus sapatos e espelho com total calma. Você só paga o que amar!`,
+    `*Total Consignado:* R$ ${totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
+    `*Lembrete:* Você tem ${trialHours} horas para provar com seus sapatos e espelho com total calma. Você só paga o que amar!`,
     ``,
     `Me confirme se está tudo certinho por aqui!`,
   ].join('\n');

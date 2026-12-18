@@ -46,6 +46,7 @@ import {
   fetchSpecialPromotionFromSupabase, 
   upsertSpecialPromotionInSupabase, 
   deleteMalaOrderFromSupabase,
+  setProductsStockBatchInSupabase,
   subscribeToProductsRealtime,
   subscribeToOrdersRealtime,
   subscribeToPromotionsRealtime
@@ -371,19 +372,18 @@ function AppContent() {
     const reservedProductIds = new Set(scopedOrder.items.map((item) => String(item.product.id).trim()));
 
     setProducts((prevProducts) => {
-      const updated = prevProducts.map((p) => {
-        if (reservedProductIds.has(String(p.id).trim())) {
-          const updatedProd = { ...p, storeId: activeStoreId, inStock: false };
-          if (isSupabaseConfigured()) {
-            upsertProductInSupabase(updatedProd, activeStoreId);
-          }
-          return updatedProd;
-        }
-        return p;
-      });
+      const updated = prevProducts.map((p) =>
+        reservedProductIds.has(String(p.id).trim())
+          ? { ...p, storeId: activeStoreId, inStock: false }
+          : p
+      );
       saveStoredProducts(updated, activeStoreId);
       return updated;
     });
+
+    if (isSupabaseConfigured()) {
+      setProductsStockBatchInSupabase(Array.from(reservedProductIds), false, activeStoreId);
+    }
 
     // Esvazia as peças da mala ao concluir o pedido para que o botão de agendamento feche
     setMalaItems([]);
@@ -470,31 +470,29 @@ function AppContent() {
     }
   };
 
-  // Delete order from Consultora Dashboard (com opção de liberar peças no estoque)
-  const handleDeleteOrder = (orderId: string, restoreStock: boolean = true) => {
+  // Delete order from Consultora Dashboard (libera peças apenas se o pedido estiver com status 'devolvida')
+  const handleDeleteOrder = (orderId: string, restoreStock: boolean = false) => {
     const orderToDelete = orders.find((o) => o.id === orderId);
 
     const updatedOrders = orders.filter((o) => o.id !== orderId);
     setOrders(updatedOrders);
     localStorage.setItem(getOrdersStorageKey(activeStoreId), JSON.stringify(updatedOrders));
 
-    // Se solicitado, libera as peças que estavam reservadas nesta mala de volta no estoque
-    if (restoreStock && orderToDelete) {
+    // Validação: só libera peças no estoque se o pedido estiver com status "Devolvida"
+    if (restoreStock && orderToDelete && orderToDelete.status === 'devolvida') {
       const orderItemIds = new Set(orderToDelete.items.map((it) => String(it.product.id).trim()));
       setProducts((prevProducts) => {
-        const updated = prevProducts.map((p) => {
-          if (orderItemIds.has(String(p.id).trim())) {
-            const updatedProd = { ...p, storeId: activeStoreId, inStock: true };
-            if (isSupabaseConfigured()) {
-              upsertProductInSupabase(updatedProd, activeStoreId);
-            }
-            return updatedProd;
-          }
-          return p;
-        });
+        const updated = prevProducts.map((p) =>
+          orderItemIds.has(String(p.id).trim())
+            ? { ...p, storeId: activeStoreId, inStock: true }
+            : p
+        );
         saveStoredProducts(updated, activeStoreId);
         return updated;
       });
+      if (isSupabaseConfigured()) {
+        setProductsStockBatchInSupabase(Array.from(orderItemIds), true, activeStoreId);
+      }
     }
 
     if (isSupabaseConfigured()) {
@@ -508,6 +506,81 @@ function AppContent() {
     } else {
       showToast(`Mala #${orderId} excluída com sucesso!`);
     }
+  };
+
+  // Liberação explícita de peças da mala de volta ao estoque (exige status 'devolvida')
+  const handleReleaseOrderProducts = async (
+    orderId: string
+  ): Promise<{ success: boolean; releasedCount: number; message: string }> => {
+    const targetOrder = orders.find((o) => o.id === orderId);
+    if (!targetOrder) {
+      const message = 'Pedido de mala não encontrado.';
+      showToast(message);
+      return { success: false, releasedCount: 0, message };
+    }
+
+    if (targetOrder.status !== 'devolvida') {
+      const message = 'Validação: Só é possível liberar as peças no estoque quando o pedido estiver com o status "Devolvida".';
+      showToast(message);
+      return { success: false, releasedCount: 0, message };
+    }
+
+    const orderItemIds = new Set(targetOrder.items.map((it) => String(it.product.id).trim()));
+    if (orderItemIds.size === 0) {
+      const message = 'Esta mala não possui peças vinculadas para liberar.';
+      showToast(message);
+      return { success: false, releasedCount: 0, message };
+    }
+
+    let releasedCount = 0;
+    const currentList = getStoredProducts(activeStoreId);
+    const baseList = currentList.length > 0 ? currentList : products;
+
+    const updatedProducts = baseList.map((p) => {
+      if (orderItemIds.has(String(p.id).trim())) {
+        if (p.inStock === false) {
+          releasedCount++;
+        }
+        return { ...p, storeId: activeStoreId, inStock: true };
+      }
+      return p;
+    });
+
+    saveStoredProducts(updatedProducts, activeStoreId);
+    setProducts(updatedProducts);
+
+    // Atualiza também o snapshot dos itens no pedido local para refletir que já estão disponíveis
+    setOrders((prev) => {
+      const next = prev.map((ord) =>
+        ord.id === orderId
+          ? {
+              ...ord,
+              items: ord.items.map((it) => ({
+                ...it,
+                product: { ...it.product, inStock: true },
+              })),
+            }
+          : ord
+      );
+      localStorage.setItem(getOrdersStorageKey(activeStoreId), JSON.stringify(next));
+      return next;
+    });
+
+    if (isSupabaseConfigured()) {
+      const ok = await setProductsStockBatchInSupabase(Array.from(orderItemIds), true, activeStoreId);
+      if (!ok) {
+        const message = 'Peças liberadas localmente, mas houve falha ao sincronizar com o banco na nuvem.';
+        showToast(message);
+        return { success: false, releasedCount, message };
+      }
+    }
+
+    const message =
+      releasedCount > 0
+        ? `${releasedCount} ${releasedCount === 1 ? 'peça da mala' : 'peças da mala'} #${orderId} ${releasedCount === 1 ? 'foi liberada' : 'foram liberadas'} de volta no estoque!`
+        : `Todas as peças da mala #${orderId} já estão liberadas e disponíveis no estoque!`;
+    showToast(message);
+    return { success: true, releasedCount, message };
   };
 
   // Handlers for updating photos, descriptions, and values across the active store
@@ -872,6 +945,7 @@ function AppContent() {
           orders={orders}
           onUpdateOrderStatus={handleUpdateOrderStatus}
           onDeleteOrder={handleDeleteOrder}
+          onReleaseOrderProducts={handleReleaseOrderProducts}
           onReturnToStore={() => {
             window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
             handleLogoutSeller();
@@ -886,6 +960,21 @@ function AppContent() {
             });
             if (isSupabaseConfigured()) {
               saveMalaOrderInSupabase(scopedOrder, activeStoreId);
+            }
+            const reservedIds = new Set(scopedOrder.items.map((item) => String(item.product.id).trim()));
+            if (reservedIds.size > 0) {
+              setProducts((prevProducts) => {
+                const updated = prevProducts.map((p) =>
+                  reservedIds.has(String(p.id).trim())
+                    ? { ...p, storeId: activeStoreId, inStock: false }
+                    : p
+                );
+                saveStoredProducts(updated, activeStoreId);
+                return updated;
+              });
+              if (isSupabaseConfigured()) {
+                setProductsStockBatchInSupabase(Array.from(reservedIds), false, activeStoreId);
+              }
             }
           }}
           onLogout={handleLogoutSeller}

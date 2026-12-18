@@ -147,6 +147,47 @@ export async function upsertProductInSupabase(product: Product, storeId?: string
 }
 
 /**
+ * Atualiza em lote a disponibilidade (in_stock) de múltiplas peças de uma loja no Supabase
+ */
+export async function setProductsStockBatchInSupabase(
+  productIds: string[],
+  inStock: boolean,
+  storeId?: string
+): Promise<boolean> {
+  const client = getSupabaseClient();
+  if (!client) return false;
+
+  const cleanIds = Array.from(new Set(productIds.map((id) => String(id).trim()).filter(Boolean)));
+  if (cleanIds.length === 0) return true;
+
+  const cleanStoreId = normalizeStoreId(storeId);
+
+  try {
+    const { error } = await client
+      .from('products')
+      .update({ in_stock: inStock })
+      .in('id', cleanIds)
+      .eq('store_id', cleanStoreId);
+
+    if (error) {
+      if (isMissingStoreIdColumnError(error) && cleanStoreId === DEFAULT_STORE_ID) {
+        const retry = await client
+          .from('products')
+          .update({ in_stock: inStock })
+          .in('id', cleanIds);
+        if (!retry.error) return true;
+      }
+      console.error('Erro ao atualizar estoque em lote no Supabase:', error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error('Exceção ao atualizar estoque em lote no Supabase:', err);
+    return false;
+  }
+}
+
+/**
  * Exclui uma peça no Supabase pelo ID, garantindo isolamento por store_id
  */
 export async function deleteProductFromSupabase(productId: string, storeId?: string): Promise<boolean> {

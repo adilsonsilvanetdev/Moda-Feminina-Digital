@@ -91,7 +91,7 @@ export interface MalaOrder {
   curationMode?: 'self' | 'stylist';
   stylistQuiz?: StylistQuizAnswers;
   stylistNote?: string;
-  status: 'solicitada' | 'em_separacao' | 'em_rota' | 'em_provador_48h' | 'concluida';
+  status: 'solicitada' | 'em_separacao' | 'em_rota' | 'em_provador_48h' | 'devolvida' | 'concluida';
   createdAt: string;
   returnDeadline?: string;
 }

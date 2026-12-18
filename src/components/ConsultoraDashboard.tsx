@@ -4,7 +4,7 @@ import {
   FileText, Send, RefreshCw, ArrowLeft, Plus, ExternalLink, Copy, Store, 
   Search, Trash2, Check, ShoppingBag, Eye, Calendar, Phone, Home, AlertCircle,
   Lock, KeyRound, Pencil, Tag, SlidersHorizontal, Cloud, Database, Shield,
-  Image as ImageIcon
+  Image as ImageIcon, BarChart3
 } from 'lucide-react';
 import { MalaOrder, MalaItem, Product, SpecialDatePromotion, PanelAuthRole } from '../types';
 import { MAX_MALA_ITEMS } from '../data/products';
@@ -26,6 +26,9 @@ interface ConsultoraDashboardProps {
   orders: MalaOrder[];
   onUpdateOrderStatus: (orderId: string, newStatus: MalaOrder['status']) => void;
   onDeleteOrder?: (orderId: string, restoreStock?: boolean) => void;
+  onReleaseOrderProducts?: (
+    orderId: string
+  ) => Promise<{ success: boolean; releasedCount: number; message: string }> | { success: boolean; releasedCount: number; message: string };
   onReturnToStore: () => void;
   onCreateOrderByStylist?: (order: MalaOrder) => void;
   onLogout?: () => void;
@@ -49,6 +52,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
   orders,
   onUpdateOrderStatus,
   onDeleteOrder,
+  onReleaseOrderProducts,
   onReturnToStore,
   onCreateOrderByStylist,
   onLogout,
@@ -128,8 +132,15 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
     setSelectedItems((prev) => prev.filter((item) => products.some((p) => p.id === item.product.id)));
   }, [products]);
 
-  // Selected order for inspection in 'orders' tab
+  // Selected order & status dashboard filter in 'orders' tab
   const [selectedOrderId, setSelectedOrderId] = useState<string>(orders[0]?.id || '');
+  const [statusFilter, setStatusFilter] = useState<'all' | MalaOrder['status']>('all');
+  const [releaseFeedback, setReleaseFeedback] = useState<{
+    orderId: string;
+    type: 'error' | 'success';
+    text: string;
+  } | null>(null);
+  const [isReleasingStock, setIsReleasingStock] = useState(false);
 
   // --- STATE FOR "MONTAR MALA PARA CLIENTE" (VENDEDORA JOSY) ---
   const [clientName, setClientName] = useState('');
@@ -158,11 +169,6 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
   }, []);
   const [scheduledDate, setScheduledDate] = useState(tomorrowDate);
   const [timeSlot, setTimeSlot] = useState<MalaOrder['scheduledTimeSlot']>('Tarde (14h às 18h)');
-
-  // Stylist personalized note from Josy
-  const [stylistLetter, setStylistLetter] = useState(
-    'Preparei esta seleção de bolsas e peças exclusivas pensando em você! Você tem 48 horas para provar com seus sapatos e espelho no conforto de casa. Qualquer dúvida estou à disposição no WhatsApp!'
-  );
 
   // Selected items in the stylist's bag (starts empty, no fictional products)
   const [selectedItems, setSelectedItems] = useState<MalaItem[]>([]);
@@ -300,7 +306,6 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
       scheduledTimeSlot: timeSlot,
       items: selectedItems,
       curationMode: 'stylist',
-      stylistNote: stylistLetter,
       status: 'em_separacao',
       createdAt: `Criada pela Vendedora ${currentStore.consultantName || 'Josy'}`,
       storeId: currentStore.id,
@@ -319,17 +324,16 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
     scheduledDate,
     timeSlot,
     selectedItems,
-    stylistLetter,
     currentStore,
   ]);
 
   const liveWhatsAppText = useMemo(() => {
-    return getStylistOrderPlainText(draftOrder, stylistLetter, currentStore);
-  }, [draftOrder, stylistLetter, currentStore]);
+    return getStylistOrderPlainText(draftOrder, undefined, currentStore);
+  }, [draftOrder, currentStore]);
 
   const liveWhatsAppLink = useMemo(() => {
-    return buildStylistToClientWhatsAppLink(draftOrder, stylistLetter, currentStore);
-  }, [draftOrder, stylistLetter, currentStore]);
+    return buildStylistToClientWhatsAppLink(draftOrder, undefined, currentStore);
+  }, [draftOrder, currentStore]);
 
   const handleCopyMessage = () => {
     navigator.clipboard.writeText(liveWhatsAppText);
@@ -381,15 +385,113 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
 
   // Status labels for the orders tracking view
   const consultantDisplay = currentStore.consultantName || 'Consultora';
-  const statusLabels: Record<MalaOrder['status'], { label: string; color: string }> = {
-    solicitada: { label: 'Solicitada pelo Site', color: 'bg-amber-100 text-amber-800 border-amber-200' },
-    em_separacao: { label: `Em Separação (${consultantDisplay})`, color: 'bg-blue-100 text-blue-800 border-blue-200' },
-    em_rota: { label: 'Em Rota / Pronta p/ Retirada', color: 'bg-purple-100 text-purple-800 border-purple-200' },
-    em_provador_48h: { label: `Em Provador ${currentStore.trialHours || 48}h (Com Cliente)`, color: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
-    concluida: { label: 'Finalizada / Faturada', color: 'bg-stone-100 text-stone-700 border-stone-200' },
+  const statusOrderList: MalaOrder['status'][] = [
+    'solicitada',
+    'em_separacao',
+    'em_rota',
+    'em_provador_48h',
+    'devolvida',
+    'concluida',
+  ];
+
+  const statusLabels: Record<
+    MalaOrder['status'],
+    { label: string; shortLabel: string; color: string; dotColor: string; barColor: string }
+  > = {
+    solicitada: {
+      label: 'Solicitada pelo Site',
+      shortLabel: 'Solicitada',
+      color: 'bg-amber-100 text-amber-800 border-amber-200',
+      dotColor: 'bg-amber-500',
+      barColor: 'bg-amber-400',
+    },
+    em_separacao: {
+      label: `Em Separação (${consultantDisplay})`,
+      shortLabel: 'Em Separação',
+      color: 'bg-blue-100 text-blue-800 border-blue-200',
+      dotColor: 'bg-blue-500',
+      barColor: 'bg-blue-500',
+    },
+    em_rota: {
+      label: 'Em Rota / Pronta p/ Retirada',
+      shortLabel: 'Em Rota / Retirada',
+      color: 'bg-purple-100 text-purple-800 border-purple-200',
+      dotColor: 'bg-purple-500',
+      barColor: 'bg-purple-500',
+    },
+    em_provador_48h: {
+      label: `Em Provador ${currentStore.trialHours || 48}h (Com Cliente)`,
+      shortLabel: `Provador ${currentStore.trialHours || 48}h`,
+      color: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+      dotColor: 'bg-emerald-500',
+      barColor: 'bg-emerald-500',
+    },
+    devolvida: {
+      label: 'Devolvida',
+      shortLabel: 'Devolvida',
+      color: 'bg-rose-100 text-rose-800 border-rose-200',
+      dotColor: 'bg-rose-500',
+      barColor: 'bg-rose-500',
+    },
+    concluida: {
+      label: 'Finalizada / Faturada',
+      shortLabel: 'Finalizada',
+      color: 'bg-stone-100 text-stone-700 border-stone-200',
+      dotColor: 'bg-stone-500',
+      barColor: 'bg-stone-500',
+    },
   };
 
-  const selectedOrder = orders.find((o) => o.id === selectedOrderId) || orders[0];
+  const orderStatusSummary = useMemo(() => {
+    const byStatus: Record<MalaOrder['status'], { count: number; itemsCount: number; totalValue: number }> = {
+      solicitada: { count: 0, itemsCount: 0, totalValue: 0 },
+      em_separacao: { count: 0, itemsCount: 0, totalValue: 0 },
+      em_rota: { count: 0, itemsCount: 0, totalValue: 0 },
+      em_provador_48h: { count: 0, itemsCount: 0, totalValue: 0 },
+      devolvida: { count: 0, itemsCount: 0, totalValue: 0 },
+      concluida: { count: 0, itemsCount: 0, totalValue: 0 },
+    };
+
+    let totalItems = 0;
+    let totalValue = 0;
+
+    orders.forEach((order) => {
+      const orderItems = order.items?.length || 0;
+      const orderValue = (order.items || []).reduce((acc, it) => acc + (it.product?.price || 0), 0);
+      totalItems += orderItems;
+      totalValue += orderValue;
+      const bucket = byStatus[order.status];
+      if (bucket) {
+        bucket.count += 1;
+        bucket.itemsCount += orderItems;
+        bucket.totalValue += orderValue;
+      }
+    });
+
+    return {
+      totalOrders: orders.length,
+      totalItems,
+      totalValue,
+      byStatus,
+    };
+  }, [orders]);
+
+  const filteredOrders = useMemo(() => {
+    if (statusFilter === 'all') return orders;
+    return orders.filter((o) => o.status === statusFilter);
+  }, [orders, statusFilter]);
+
+  const liveReservedProductIds = useMemo(() => {
+    const set = new Set<string>();
+    products.forEach((p) => {
+      if (p.inStock === false) {
+        set.add(String(p.id).trim());
+      }
+    });
+    return set;
+  }, [products]);
+
+  const selectedOrder = filteredOrders.find((o) => o.id === selectedOrderId) || filteredOrders[0];
 
   return (
     <div className="min-h-screen bg-[#FAF6F7] pb-24">
@@ -1093,20 +1195,6 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                     </div>
                   </div>
 
-                  {/* 4. Recadinho da Vendedora */}
-                  <div className="space-y-2 pt-2 border-t border-[#F2DEE4]">
-                    <label className="text-xs font-bold text-[#181316] uppercase tracking-wider flex items-center gap-1.5">
-                      <FileText className="w-3.5 h-3.5 text-[#B84E67]" />
-                      <span>4. Recadinho de {consultantDisplay} (Vai no WhatsApp)</span>
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={stylistLetter}
-                      onChange={(e) => setStylistLetter(e.target.value)}
-                      className="w-full text-xs p-3 border border-[#F0D5DD] rounded-xl bg-[#FAF6F7] text-[#181316] focus:outline-none focus:border-[#B84E67]"
-                    />
-                  </div>
-
                   {/* Live WhatsApp Preview Box */}
                   <div className="p-3.5 rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] space-y-2 text-xs">
                     <div className="flex items-center justify-between text-emerald-950 font-bold">
@@ -1425,320 +1513,532 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
         {/* TAB 3: GERENCIAMENTO DE MALAS ATIVAS (PAINEL DA JOSY)           */}
         {/* =============================================================== */}
         {activeTab === 'orders' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            
-            {/* Left Column: Orders list */}
-            <div className="lg:col-span-4 space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-stone-900 uppercase tracking-wider">
-                  Malas em Andamento ({orders.length})
-                </h2>
-                <button
-                  onClick={() => setActiveTab('create')}
-                  className="text-xs font-semibold text-[#B84E67] hover:underline flex items-center gap-1 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Nova Mala</span>
-                </button>
+          <div className="space-y-6">
+            {/* Dashboard de Status das Malas */}
+            <div className="bg-white rounded-2xl border border-[#F0D5DD] p-5 sm:p-6 shadow-xs space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#B84E67] flex items-center gap-1.5">
+                    <BarChart3 className="w-3.5 h-3.5" />
+                    <span>Dashboard de Status das Malas</span>
+                  </span>
+                  <h2 className="font-editorial text-xl sm:text-2xl font-medium text-[#181316] mt-0.5">
+                    Acompanhamento de Pedidos ({orderStatusSummary.totalOrders})
+                  </h2>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <div className="bg-[#FAF6F7] border border-[#F0D5DD] rounded-xl px-3.5 py-2">
+                    <span className="text-[#7A6B73] block text-[10px] uppercase font-semibold">Peças em Pedidos</span>
+                    <strong className="text-sm text-[#181316] tabular-nums">{orderStatusSummary.totalItems} peças</strong>
+                  </div>
+                  <div className="bg-[#FAF6F7] border border-[#F0D5DD] rounded-xl px-3.5 py-2">
+                    <span className="text-[#7A6B73] block text-[10px] uppercase font-semibold">Valor Total Movimentado</span>
+                    <strong className="text-sm text-[#B84E67] tabular-nums">
+                      R$ {orderStatusSummary.totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </strong>
+                  </div>
+                </div>
               </div>
 
-              <div className="space-y-3">
-                {orders.length === 0 && (
-                  <div className="bg-white rounded-xl border border-dashed border-stone-300 p-6 text-center space-y-3">
-                    <p className="text-sm font-medium text-stone-700">
-                      Nenhum pedido na Mala Digital.
-                    </p>
-                    <p className="text-xs text-stone-500">
-                      Os novos pedidos feitos pela loja ou montados no painel aparecerão aqui.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('create')}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#B84E67] hover:bg-[#9E3E54] text-white text-xs font-semibold transition-colors cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Montar Nova Mala</span>
-                    </button>
+              {/* Barra visual de distribuição por status */}
+              {orderStatusSummary.totalOrders > 0 && (
+                <div className="space-y-1.5">
+                  <div className="h-2.5 w-full rounded-full bg-stone-100 overflow-hidden flex">
+                    {statusOrderList.map((st) => {
+                      const count = orderStatusSummary.byStatus[st].count;
+                      if (count === 0) return null;
+                      const pct = (count / orderStatusSummary.totalOrders) * 100;
+                      return (
+                        <div
+                          key={st}
+                          style={{ width: `${pct}%` }}
+                          className={`${statusLabels[st].barColor} transition-all duration-300`}
+                          title={`${statusLabels[st].shortLabel}: ${count} pedido(s)`}
+                        />
+                      );
+                    })}
                   </div>
-                )}
-                {orders.map((order) => {
-                  const isSelected = order.id === selectedOrderId;
-                  const statusMeta = statusLabels[order.status] || { label: order.status, color: 'bg-stone-100 text-stone-700' };
-                  const directLink = buildStylistToClientWhatsAppLink(order, undefined, currentStore);
+                </div>
+              )}
+
+              {/* Cards clicáveis por status */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('all')}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    statusFilter === 'all'
+                      ? 'bg-[#181316] text-white border-[#181316] shadow-sm'
+                      : 'bg-[#FAF6F7] text-[#181316] border-[#F0D5DD] hover:border-[#B84E67]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className={`text-[10px] font-bold uppercase tracking-wider ${statusFilter === 'all' ? 'text-[#F5BAC7]' : 'text-[#7A6B73]'}`}>
+                      Todos Status
+                    </span>
+                  </div>
+                  <div className="text-xl font-bold tabular-nums mt-1">{orderStatusSummary.totalOrders}</div>
+                  <div className={`text-[10px] mt-0.5 tabular-nums ${statusFilter === 'all' ? 'text-stone-300' : 'text-[#7A6B73]'}`}>
+                    {orderStatusSummary.totalItems} peças
+                  </div>
+                </button>
+
+                {statusOrderList.map((st) => {
+                  const meta = statusLabels[st];
+                  const data = orderStatusSummary.byStatus[st];
+                  const isActive = statusFilter === st;
 
                   return (
-                    <div
-                      key={order.id}
-                      onClick={() => setSelectedOrderId(order.id)}
-                      className={`w-full text-left p-4 rounded-xl border transition-all cursor-pointer bg-white ${
-                        isSelected
-                          ? 'border-[#B84E67] ring-2 ring-[#B84E67]/15 shadow-md'
-                          : 'border-stone-200 hover:border-stone-300'
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setStatusFilter(isActive ? 'all' : st)}
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                        isActive
+                          ? 'bg-[#FDF2F4] border-[#B84E67] ring-2 ring-[#B84E67]/20 shadow-sm'
+                          : 'bg-white border-stone-200 hover:border-[#D87F95] hover:bg-[#FAF6F7]/60'
                       }`}
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-stone-900 tracking-wider">
-                          #{order.id}
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${statusMeta.color}`}>
-                            {statusMeta.label}
-                          </span>
-                          {onDeleteOrder && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setOrderToDelete(order);
-                              }}
-                              className="p-1 rounded text-stone-400 hover:text-red-600 hover:bg-red-50 transition-colors"
-                              title={`Excluir pedido #${order.id}`}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="mt-2 flex items-center justify-between">
-                        <div>
-                          <div className="text-sm font-medium text-stone-900">
-                            {order.customerName}
-                          </div>
-                          <div className="text-xs text-stone-500 flex items-center gap-1 mt-0.5">
-                            {order.deliveryType === 'pickup' || order.address.toLowerCase().includes('retirada') ? (
-                              <Store className="w-3 h-3 text-[#B84E67]" />
-                            ) : (
-                              <MapPin className="w-3 h-3 text-stone-400" />
-                            )}
-                            <span>{order.neighborhood || 'Loja Física'}</span>
-                          </div>
-                        </div>
-
-                        {/* WhatsApp icon */}
-                        <a
-                          href={directLink}
-                          target="_blank"
-                          rel="noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          title={`Conversar com ${order.customerName} no WhatsApp`}
-                          className="p-2 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-full border border-emerald-200 transition-colors"
-                        >
-                          <MessageCircle className="w-4 h-4" />
-                        </a>
-                      </div>
-
-                      <div className="mt-3 pt-2 border-t border-stone-100 flex items-center justify-between text-[11px]">
-                        <span className="text-[#B84E67] font-semibold">{order.items.length} peças · R$ {order.items.reduce((acc, it) => acc + it.product.price, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
-                        <span className="font-medium text-stone-700 bg-stone-100 px-1.5 py-0.5 rounded text-[10px]">
-                          {order.scheduledDate || order.createdAt || 'Ativa'}
+                      <div className="flex items-center gap-1.5">
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${meta.dotColor}`} />
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-stone-700 truncate">
+                          {meta.shortLabel}
                         </span>
                       </div>
-                    </div>
+                      <div className="text-xl font-bold text-[#181316] tabular-nums mt-1">
+                        {data.count}
+                      </div>
+                      <div className="text-[10px] text-stone-500 mt-0.5 truncate tabular-nums">
+                        {data.itemsCount} {data.itemsCount === 1 ? 'peça' : 'peças'} · R$ {data.totalValue.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}
+                      </div>
+                    </button>
                   );
                 })}
               </div>
             </div>
 
-            {/* Right Column: Detailed Order Inspection & Josy Actions */}
-            {selectedOrder && (
-              <div className="lg:col-span-8 space-y-6">
-                <div className="bg-white rounded-2xl border border-stone-200 p-6 sm:p-8 shadow-sm space-y-6">
-                  
-                  {/* Header info */}
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-stone-200 pb-6">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-editorial text-2xl font-medium text-stone-900">
-                          Mala #{selectedOrder.id}
-                        </span>
-                        <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${statusLabels[selectedOrder.status]?.color}`}>
-                          {statusLabels[selectedOrder.status]?.label}
-                        </span>
-                      </div>
-                      <p className="text-xs text-stone-500 mt-1">
-                        Cliente: <strong>{selectedOrder.customerName}</strong> · WhatsApp: {selectedOrder.customerPhone}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+              {/* Left Column: Orders list */}
+              <div className="lg:col-span-4 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold text-stone-900 uppercase tracking-wider">
+                      Malas ({filteredOrders.length}{statusFilter !== 'all' ? ` de ${orders.length}` : ''})
+                    </h2>
+                    {statusFilter !== 'all' && (
+                      <button
+                        type="button"
+                        onClick={() => setStatusFilter('all')}
+                        className="text-[11px] font-semibold text-[#B84E67] hover:underline cursor-pointer"
+                      >
+                        Limpar filtro ({statusLabels[statusFilter]?.shortLabel})
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    onClick={() => setActiveTab('create')}
+                    className="text-xs font-semibold text-[#B84E67] hover:underline flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Nova Mala</span>
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  {filteredOrders.length === 0 && (
+                    <div className="bg-white rounded-xl border border-dashed border-stone-300 p-6 text-center space-y-3">
+                      <p className="text-sm font-medium text-stone-700">
+                        {statusFilter === 'all'
+                          ? 'Nenhum pedido na Mala Digital.'
+                          : `Nenhuma mala com status "${statusLabels[statusFilter]?.shortLabel}".`}
                       </p>
-                    </div>
-
-                    {/* Status transition dropdown & Delete Action */}
-                    <div className="flex flex-wrap items-center gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs text-stone-600 font-medium">Status:</span>
-                        <select
-                          value={selectedOrder.status}
-                          onChange={(e) => onUpdateOrderStatus(selectedOrder.id, e.target.value as MalaOrder['status'])}
-                          className="text-xs bg-stone-100 border border-stone-300 rounded-lg px-2.5 py-1.5 font-medium text-stone-900 cursor-pointer focus:outline-none focus:border-stone-900"
-                        >
-                          <option value="solicitada">Solicitada pelo Site</option>
-                          <option value="em_separacao">Em Separação no Atelier</option>
-                          <option value="em_rota">Em Rota / Pronta p/ Retirada</option>
-                          <option value="em_provador_48h">Em Provador 48h (Com Cliente)</option>
-                          <option value="concluida">Finalizada / Faturada</option>
-                        </select>
-                      </div>
-
-                      {onDeleteOrder && (
+                      <p className="text-xs text-stone-500">
+                        {statusFilter === 'all'
+                          ? 'Os novos pedidos feitos pela loja ou montados no painel aparecerão aqui.'
+                          : 'Clique em "Todos Status" no painel acima para visualizar os demais pedidos.'}
+                      </p>
+                      {statusFilter !== 'all' ? (
                         <button
                           type="button"
-                          onClick={() => setOrderToDelete(selectedOrder)}
-                          className="py-1.5 px-3 bg-white hover:bg-red-50 text-stone-600 hover:text-red-600 border border-stone-200 hover:border-red-300 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
-                          title={`Excluir mala #${selectedOrder.id}`}
+                          onClick={() => setStatusFilter('all')}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold transition-colors cursor-pointer"
                         >
-                          <Trash2 className="w-3.5 h-3.5 text-red-500" />
-                          <span>Excluir Pedido</span>
+                          <span>Mostrar Todos os Pedidos</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('create')}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#B84E67] hover:bg-[#9E3E54] text-white text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Montar Nova Mala</span>
                         </button>
                       )}
                     </div>
-                  </div>
-
-                  {/* Direct WhatsApp Action for Selected Customer */}
-                  <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                    <div className="space-y-0.5">
-                      <div className="text-xs font-bold text-emerald-950 flex items-center gap-1.5 uppercase tracking-wider">
-                        <MessageCircle className="w-4 h-4 text-emerald-700" />
-                        <span>Falar com {selectedOrder.customerName} no WhatsApp</span>
-                      </div>
-                      <p className="text-xs text-emerald-800">
-                        Mensagem com saudação de {consultantDisplay}, protocolo #{selectedOrder.id}, itens e modalidade de entrega/retirada.
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <a
-                        href={buildStylistToClientWhatsAppLink(selectedOrder, undefined, currentStore)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 shadow"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        <span>Abrir WhatsApp</span>
-                      </a>
-                    </div>
-                  </div>
-
-                  {/* Customer Details Box - Informações Completas da Mala Sem Cortar */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 p-4 rounded-xl bg-[#FAF9F5] border border-stone-200 text-xs">
-                    <div>
-                      <span className="text-stone-500 block text-[11px] font-semibold uppercase tracking-wider mb-0.5">Destinatária & Contato:</span>
-                      <strong className="text-stone-900 text-sm block">{selectedOrder.customerName}</strong>
-                      <div className="text-stone-700 font-mono mt-0.5">{selectedOrder.customerPhone}</div>
-                      <span className="text-[10px] text-stone-500 mt-1 block">Protocolo: #{selectedOrder.id}</span>
-                    </div>
-
-                    <div>
-                      <span className="text-stone-500 block text-[11px] font-semibold uppercase tracking-wider mb-0.5">Modalidade & Local:</span>
-                      <div className="text-stone-900 font-medium leading-snug">
-                        {selectedOrder.address.toLowerCase().includes("retirada") 
-                          ? "🛍️ Retirada Física no Balcão da Loja"
-                          : `🚚 Entrega: ${selectedOrder.address}`}
-                      </div>
-                      <div className="text-stone-600 mt-0.5">
-                        {selectedOrder.neighborhood ? `Bairro: ${selectedOrder.neighborhood}` : ""}
-                        {selectedOrder.city ? ` · ${selectedOrder.city}` : ""}
-                      </div>
-                      {selectedOrder.deliveryInstructions && (
-                        <div className="text-[11px] text-stone-600 italic mt-1 bg-white/70 p-1.5 rounded border border-stone-200">
-                          Ref: {selectedOrder.deliveryInstructions}
-                        </div>
-                      )}
-                    </div>
-
-                    <div>
-                      <span className="text-stone-500 block text-[11px] font-semibold uppercase tracking-wider mb-0.5">Data, Turno & Prazos:</span>
-                      <div className="text-stone-900 font-semibold">{selectedOrder.scheduledDate}</div>
-                      <div className="text-emerald-800 font-medium">{selectedOrder.scheduledTimeSlot}</div>
-                      <div className="text-[11px] text-[#B84E67] font-semibold mt-1">
-                        ⏱️ Prazo de prova: {selectedOrder.returnDeadline || "48 horas"}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Recadinho da Vendedora / Nota de Estilo */}
-                  {selectedOrder.stylistNote && (
-                    <div className="p-3.5 rounded-xl bg-[#FDF2F4] border border-[#F2DEE4] text-xs">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#B84E67] block mb-1">
-                        💌 Recadinho de {consultantDisplay} incluído nesta mala:
-                      </span>
-                      <p className="text-stone-800 italic leading-relaxed">
-                        "{selectedOrder.stylistNote}"
-                      </p>
-                    </div>
                   )}
+                  {filteredOrders.map((order) => {
+                    const isSelected = selectedOrder?.id === order.id;
+                    const statusMeta = statusLabels[order.status] || { label: order.status, color: 'bg-stone-100 text-stone-700' };
+                    const directLink = buildStylistToClientWhatsAppLink(order, undefined, currentStore);
 
-                  {/* Items in the Bag */}
-                  <div>
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-                      <div>
-                        <h3 className="text-xs font-semibold text-stone-900 uppercase tracking-wider">
-                          Peças na Mala ({selectedOrder.items.length} de {MAX_MALA_ITEMS})
-                        </h3>
-                        <span className="text-xs text-stone-600 font-medium">
-                          Total consignado: R$ {selectedOrder.items.reduce((acc, it) => acc + it.product.price, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
+                    return (
+                      <div
+                        key={order.id}
                         onClick={() => {
-                          const orderItemIds = new Set(selectedOrder.items.map((it) => String(it.product.id).trim()));
-                          let count = 0;
-                          products.forEach((p) => {
-                            if (orderItemIds.has(String(p.id).trim()) && p.inStock === false) {
-                              onUpdateProduct?.({ ...p, inStock: true });
-                              count++;
-                            }
-                          });
-                          onShowToast?.(`${count} peças da mala #${selectedOrder.id} foram liberadas de volta no estoque!`);
+                          setSelectedOrderId(order.id);
+                          setReleaseFeedback(null);
                         }}
-                        className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-2xs transition-colors self-start sm:self-auto"
-                        title="Devolver peças desta mala de volta para pronta entrega no site"
+                        className={`w-full text-left p-4 rounded-xl border transition-all cursor-pointer bg-white ${
+                          isSelected
+                            ? 'border-[#B84E67] ring-2 ring-[#B84E67]/15 shadow-md'
+                            : 'border-stone-200 hover:border-stone-300'
+                        }`}
                       >
-                        <RefreshCw className="w-3.5 h-3.5 text-emerald-700" />
-                        <span>Liberar Peças no Estoque</span>
-                      </button>
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-stone-900 tracking-wider">
+                            #{order.id}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${statusMeta.color}`}>
+                              {statusMeta.label}
+                            </span>
+                            {onDeleteOrder && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setRestoreStockOnDelete(order.status === 'devolvida');
+                                  setOrderToDelete(order);
+                                }}
+                                className="p-1 rounded text-stone-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                                title={`Excluir pedido #${order.id}`}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="mt-2 flex items-center justify-between">
+                          <div>
+                            <div className="text-sm font-medium text-stone-900">
+                              {order.customerName}
+                            </div>
+                            <div className="text-xs text-stone-500 flex items-center gap-1 mt-0.5">
+                              {order.deliveryType === 'pickup' || order.address.toLowerCase().includes('retirada') ? (
+                                <Store className="w-3 h-3 text-[#B84E67]" />
+                              ) : (
+                                <MapPin className="w-3 h-3 text-stone-400" />
+                              )}
+                              <span>{order.neighborhood || 'Loja Física'}</span>
+                            </div>
+                          </div>
+
+                          {/* WhatsApp icon */}
+                          <a
+                            href={directLink}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            title={`Conversar com ${order.customerName} no WhatsApp`}
+                            className="p-2 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-full border border-emerald-200 transition-colors"
+                          >
+                            <MessageCircle className="w-4 h-4" />
+                          </a>
+                        </div>
+
+                        <div className="mt-3 pt-2 border-t border-stone-100 flex items-center justify-between text-[11px]">
+                          <span className="text-[#B84E67] font-semibold">{order.items.length} peças · R$ {order.items.reduce((acc, it) => acc + it.product.price, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                          <span className="font-medium text-stone-700 bg-stone-100 px-1.5 py-0.5 rounded text-[10px]">
+                            {order.scheduledDate || order.createdAt || 'Ativa'}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Right Column: Detailed Order Inspection & Actions */}
+              {selectedOrder && (
+                <div className="lg:col-span-8 space-y-6">
+                  <div className="bg-white rounded-2xl border border-stone-200 p-6 sm:p-8 shadow-sm space-y-6">
+                    
+                    {/* Header info */}
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-stone-200 pb-6">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-editorial text-2xl font-medium text-stone-900">
+                            Mala #{selectedOrder.id}
+                          </span>
+                          <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${statusLabels[selectedOrder.status]?.color}`}>
+                            {statusLabels[selectedOrder.status]?.label}
+                          </span>
+                        </div>
+                        <p className="text-xs text-stone-500 mt-1">
+                          Cliente: <strong>{selectedOrder.customerName}</strong> · WhatsApp: {selectedOrder.customerPhone}
+                        </p>
+                      </div>
+
+                      {/* Status transition dropdown & Delete Action */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs text-stone-600 font-medium">Status:</span>
+                          <select
+                            value={selectedOrder.status}
+                            onChange={(e) => {
+                              setReleaseFeedback(null);
+                              onUpdateOrderStatus(selectedOrder.id, e.target.value as MalaOrder['status']);
+                            }}
+                            className="text-xs bg-stone-100 border border-stone-300 rounded-lg px-2.5 py-1.5 font-medium text-stone-900 cursor-pointer focus:outline-none focus:border-stone-900"
+                          >
+                            <option value="solicitada">Solicitada pelo Site</option>
+                            <option value="em_separacao">Em Separação no Atelier</option>
+                            <option value="em_rota">Em Rota / Pronta p/ Retirada</option>
+                            <option value="em_provador_48h">Em Provador {currentStore.trialHours || 48}h (Com Cliente)</option>
+                            <option value="devolvida">Devolvida</option>
+                            <option value="concluida">Finalizada / Faturada</option>
+                          </select>
+                        </div>
+
+                        {onDeleteOrder && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRestoreStockOnDelete(selectedOrder.status === 'devolvida');
+                              setOrderToDelete(selectedOrder);
+                            }}
+                            className="py-1.5 px-3 bg-white hover:bg-red-50 text-stone-600 hover:text-red-600 border border-stone-200 hover:border-red-300 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                            title={`Excluir mala #${selectedOrder.id}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                            <span>Excluir Pedido</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-80 overflow-y-auto pr-1">
-                      {selectedOrder.items.map((item) => (
-                        <div
-                          key={item.product.id}
-                          className="flex items-center gap-3 p-3 rounded-xl border border-stone-200 bg-stone-50/50"
+                    {/* Direct WhatsApp Action for Selected Customer */}
+                    <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                      <div className="space-y-0.5">
+                        <div className="text-xs font-bold text-emerald-950 flex items-center gap-1.5 uppercase tracking-wider">
+                          <MessageCircle className="w-4 h-4 text-emerald-700" />
+                          <span>Falar com {selectedOrder.customerName} no WhatsApp</span>
+                        </div>
+                        <p className="text-xs text-emerald-800">
+                          Mensagem com saudação de {consultantDisplay}, protocolo #{selectedOrder.id}, itens e modalidade de entrega/retirada.
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <a
+                          href={buildStylistToClientWhatsAppLink(selectedOrder, undefined, currentStore)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 shadow"
                         >
-                          <img
-                            src={item.product.image}
-                            alt={item.product.name}
-                            className="w-14 h-18 object-cover rounded-lg bg-stone-200 shrink-0"
-                          />
-                          <div className="flex-1 min-w-0">
-                            <h4 className="text-xs font-semibold text-stone-900 break-words leading-snug">
-                              {item.product.name}
-                            </h4>
-                            <div className="text-[11px] text-stone-500 mt-0.5">
-                              Cor: {item.product.color}
-                            </div>
-                            <div className="mt-1 flex items-center gap-2 text-xs">
-                              <span className="bg-stone-900 text-white px-2 py-0.5 rounded text-[10px] font-semibold">
-                                Tam. {item.selectedSize}
-                              </span>
-                              {item.requestSecondarySize && item.secondarySize && (
-                                <span className="bg-amber-100 text-amber-900 border border-amber-200 px-1.5 py-0.5 rounded text-[10px]">
-                                  + Reserva {item.secondarySize}
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>Abrir WhatsApp</span>
+                        </a>
+                      </div>
+                    </div>
+
+                    {/* Customer Details Box */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 p-4 rounded-xl bg-[#FAF9F5] border border-stone-200 text-xs">
+                      <div>
+                        <span className="text-stone-500 block text-[11px] font-semibold uppercase tracking-wider mb-0.5">Destinatária & Contato:</span>
+                        <strong className="text-stone-900 text-sm block">{selectedOrder.customerName}</strong>
+                        <div className="text-stone-700 font-mono mt-0.5">{selectedOrder.customerPhone}</div>
+                        <span className="text-[10px] text-stone-500 mt-1 block">Protocolo: #{selectedOrder.id}</span>
+                      </div>
+
+                      <div>
+                        <span className="text-stone-500 block text-[11px] font-semibold uppercase tracking-wider mb-0.5">Modalidade & Local:</span>
+                        <div className="text-stone-900 font-medium leading-snug">
+                          {selectedOrder.address.toLowerCase().includes("retirada") 
+                            ? "Retirada Física no Balcão da Loja"
+                            : `Entrega: ${selectedOrder.address}`}
+                        </div>
+                        <div className="text-stone-600 mt-0.5">
+                          {selectedOrder.neighborhood ? `Bairro: ${selectedOrder.neighborhood}` : ""}
+                          {selectedOrder.city ? ` · ${selectedOrder.city}` : ""}
+                        </div>
+                        {selectedOrder.deliveryInstructions && (
+                          <div className="text-[11px] text-stone-600 italic mt-1 bg-white/70 p-1.5 rounded border border-stone-200">
+                            Ref: {selectedOrder.deliveryInstructions}
+                          </div>
+                        )}
+                      </div>
+
+                      <div>
+                        <span className="text-stone-500 block text-[11px] font-semibold uppercase tracking-wider mb-0.5">Data, Turno & Prazos:</span>
+                        <div className="text-stone-900 font-semibold">{selectedOrder.scheduledDate}</div>
+                        <div className="text-emerald-800 font-medium">{selectedOrder.scheduledTimeSlot}</div>
+                        <div className="text-[11px] text-[#B84E67] font-semibold mt-1">
+                          Prazo de prova: {selectedOrder.returnDeadline || `${currentStore.trialHours || 48} horas`}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Items in the Bag & Validated Stock Release */}
+                    <div className="space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                          <h3 className="text-xs font-semibold text-stone-900 uppercase tracking-wider">
+                            Peças na Mala ({selectedOrder.items.length} de {MAX_MALA_ITEMS})
+                          </h3>
+                          <span className="text-xs text-stone-600 font-medium">
+                            Total consignado: R$ {selectedOrder.items.reduce((acc, it) => acc + it.product.price, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </span>
+                        </div>
+
+                        {(() => {
+                          const isReturned = selectedOrder.status === 'devolvida';
+                          const hasReservedItems = selectedOrder.items.some((it) =>
+                            liveReservedProductIds.has(String(it.product.id).trim())
+                          );
+
+                          return (
+                            <div className="flex flex-col sm:items-end gap-1">
+                              <button
+                                type="button"
+                                disabled={isReleasingStock}
+                                onClick={async () => {
+                                  if (!isReturned) {
+                                    const msg =
+                                      'Validação: Só é possível liberar as peças no estoque quando o status do pedido estiver como "Devolvida".';
+                                    setReleaseFeedback({
+                                      orderId: selectedOrder.id,
+                                      type: 'error',
+                                      text: msg,
+                                    });
+                                    onShowToast?.(msg);
+                                    return;
+                                  }
+
+                                  setIsReleasingStock(true);
+                                  try {
+                                    if (onReleaseOrderProducts) {
+                                      const result = await onReleaseOrderProducts(selectedOrder.id);
+                                      setReleaseFeedback({
+                                        orderId: selectedOrder.id,
+                                        type: result.success ? 'success' : 'error',
+                                        text: result.message,
+                                      });
+                                    }
+                                  } finally {
+                                    setIsReleasingStock(false);
+                                  }
+                                }}
+                                className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-2xs transition-colors border ${
+                                  !isReturned
+                                    ? 'bg-stone-100 hover:bg-amber-50 text-stone-600 border-stone-300'
+                                    : hasReservedItems
+                                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700'
+                                    : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-300'
+                                } disabled:opacity-60`}
+                                title={
+                                  isReturned
+                                    ? 'Devolver peças desta mala de volta para pronta entrega no site'
+                                    : 'Altere o status da mala para "Devolvida" para liberar as peças'
+                                }
+                              >
+                                {!isReturned ? (
+                                  <Lock className="w-3.5 h-3.5 text-amber-600" />
+                                ) : (
+                                  <RefreshCw className={`w-3.5 h-3.5 ${hasReservedItems ? 'text-white' : 'text-emerald-700'} ${isReleasingStock ? 'animate-spin' : ''}`} />
+                                )}
+                                <span>
+                                  {isReleasingStock
+                                    ? 'Liberando peças...'
+                                    : isReturned && !hasReservedItems
+                                    ? 'Peças Já Liberadas no Estoque'
+                                    : 'Liberar Peças no Estoque'}
+                                </span>
+                              </button>
+
+                              {!isReturned && (
+                                <span className="text-[10px] text-amber-700 font-medium">
+                                  Exige status &ldquo;Devolvida&rdquo; para liberar
                                 </span>
                               )}
                             </div>
-                            <div className="text-xs font-medium text-stone-900 mt-1 tabular-nums">
-                              R$ {item.product.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                            </div>
-                          </div>
+                          );
+                        })()}
+                      </div>
+
+                      {releaseFeedback && releaseFeedback.orderId === selectedOrder.id && (
+                        <div
+                          className={`p-3 rounded-xl border text-xs font-medium flex items-center gap-2 ${
+                            releaseFeedback.type === 'error'
+                              ? 'bg-amber-50 border-amber-300 text-amber-900'
+                              : 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                          }`}
+                        >
+                          {releaseFeedback.type === 'error' ? (
+                            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                          ) : (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                          )}
+                          <span>{releaseFeedback.text}</span>
                         </div>
-                      ))}
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-80 overflow-y-auto pr-1">
+                        {selectedOrder.items.map((item) => {
+                          const isReservedLive = liveReservedProductIds.has(String(item.product.id).trim());
+                          return (
+                            <div
+                              key={item.product.id}
+                              className="flex items-center gap-3 p-3 rounded-xl border border-stone-200 bg-stone-50/50"
+                            >
+                              <img
+                                src={item.product.image}
+                                alt={item.product.name}
+                                className="w-14 h-18 object-cover rounded-lg bg-stone-200 shrink-0"
+                              />
+                              <div className="flex-1 min-w-0">
+                                <h4 className="text-xs font-semibold text-stone-900 break-words leading-snug">
+                                  {item.product.name}
+                                </h4>
+                                <div className="text-[11px] text-stone-500 mt-0.5">
+                                  Cor: {item.product.color}
+                                </div>
+                                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                                  <span className="bg-stone-900 text-white px-2 py-0.5 rounded text-[10px] font-semibold">
+                                    Tam. {item.selectedSize}
+                                  </span>
+                                  {item.requestSecondarySize && item.secondarySize && (
+                                    <span className="bg-amber-100 text-amber-900 border border-amber-200 px-1.5 py-0.5 rounded text-[10px]">
+                                      + Reserva {item.secondarySize}
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
+                                      isReservedLive
+                                        ? 'bg-amber-100 text-amber-900 border-amber-200'
+                                        : 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                                    }`}
+                                  >
+                                    {isReservedLive ? 'Reservada na mala' : 'Disponível no estoque'}
+                                  </span>
+                                </div>
+                                <div className="text-xs font-medium text-stone-900 mt-1 tabular-nums">
+                                  R$ {item.product.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
+
                   </div>
-
                 </div>
-              </div>
-            )}
-
+              )}
+            </div>
           </div>
         )}
 
@@ -2134,21 +2434,30 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
               </div>
             </div>
 
-            {/* Opção para devolver as peças da mala ao estoque */}
-            <label className="flex items-start gap-2.5 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={restoreStockOnDelete}
-                onChange={(e) => setRestoreStockOnDelete(e.target.checked)}
-                className="rounded text-emerald-600 focus:ring-emerald-500 mt-0.5"
-              />
-              <div className="text-xs">
-                <span className="font-bold text-emerald-950 block">Liberar peças no estoque da loja</span>
-                <span className="text-emerald-800 text-[11px] leading-tight block mt-0.5">
-                  Reativa automaticamente as peças desta mala para pronta entrega no site.
+            {/* Opção para devolver as peças da mala ao estoque (somente se status for Devolvida) */}
+            {orderToDelete.status === 'devolvida' ? (
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={restoreStockOnDelete}
+                  onChange={(e) => setRestoreStockOnDelete(e.target.checked)}
+                  className="rounded text-emerald-600 focus:ring-emerald-500 mt-0.5"
+                />
+                <div className="text-xs">
+                  <span className="font-bold text-emerald-950 block">Liberar peças no estoque da loja</span>
+                  <span className="text-emerald-800 text-[11px] leading-tight block mt-0.5">
+                    Reativa automaticamente as peças desta mala para pronta entrega no site.
+                  </span>
+                </div>
+              </label>
+            ) : (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
+                <Lock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <span>
+                  As peças só podem ser liberadas ao estoque se o pedido estiver com o status <strong>Devolvida</strong>.
                 </span>
               </div>
-            </label>
+            )}
 
             <p className="text-xs text-stone-600 leading-relaxed">
               Tem certeza que deseja excluir o pedido <strong className="text-stone-900">#{orderToDelete.id}</strong>? Essa ação removerá o pedido da lista de malas.

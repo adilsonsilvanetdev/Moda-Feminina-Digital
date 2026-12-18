@@ -189,8 +189,8 @@ export const PromotionalSpecialModal: React.FC<PromotionalSpecialModalProps> = (
       const storeName = (currentStore.name || 'Nossa Loja').toUpperCase();
       const consultantName = currentStore.consultantName || 'Consultora';
       const msg = campaign.whatsappMessage || `Olá ${consultantName}! Vi o especial de ${campaign.name} no site da ${currentStore.name || 'loja'} e quero garantir minha reserva!`;
-      const couponPart = campaign.couponCode ? `\n🏷️ Cupom: *${campaign.couponCode}*` : '';
-      const text = `✨ *${storeName}* ✨\n🌟 *${campaign.badge}*\n\n${msg}${couponPart}`;
+      const couponPart = campaign.couponCode ? `\nCupom: *${campaign.couponCode}*` : '';
+      const text = `*${storeName}*\n*${campaign.badge}*\n\n${msg}${couponPart}`;
       window.open(`https://wa.me/${getStoreWhatsAppPhone(currentStore)}?text=${encodeURIComponent(text)}`, '_blank');
     }
     if (!isPreview) {
