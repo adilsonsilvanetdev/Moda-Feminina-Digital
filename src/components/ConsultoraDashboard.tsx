@@ -29,6 +29,7 @@ interface ConsultoraDashboardProps {
   onReleaseOrderProducts?: (
     orderId: string
   ) => Promise<{ success: boolean; releasedCount: number; message: string }> | { success: boolean; releasedCount: number; message: string };
+  onReleaseOrphanedProducts?: (productIds: string[]) => Promise<void> | void;
   onReturnToStore: () => void;
   onCreateOrderByStylist?: (order: MalaOrder) => void;
   onLogout?: () => void;
@@ -53,6 +54,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
   onUpdateOrderStatus,
   onDeleteOrder,
   onReleaseOrderProducts,
+  onReleaseOrphanedProducts,
   onReturnToStore,
   onCreateOrderByStylist,
   onLogout,
@@ -612,6 +614,24 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
     });
     return set;
   }, [products]);
+
+  const activeOrderItemIds = useMemo(() => {
+    const set = new Set<string>();
+    orders.forEach((o) => {
+      o.items?.forEach((it) => {
+        if (it?.product?.id) {
+          set.add(String(it.product.id).trim());
+        }
+      });
+    });
+    return set;
+  }, [orders]);
+
+  const orphanedReservedProducts = useMemo(() => {
+    return products.filter(
+      (p) => p.inStock === false && !activeOrderItemIds.has(String(p.id).trim())
+    );
+  }, [products, activeOrderItemIds]);
 
   const selectedOrder = filteredOrders.find((o) => o.id === selectedOrderId) || filteredOrders[0];
 
@@ -1657,6 +1677,36 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
               </div>
             </div>
 
+            {/* Aviso de peças reservadas sem pedido vinculado */}
+            {orphanedReservedProducts.length > 0 && onReleaseOrphanedProducts && (
+              <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5 text-xs text-amber-950">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <strong className="block">
+                      {orphanedReservedProducts.length}{' '}
+                      {orphanedReservedProducts.length === 1
+                        ? 'peça marcada como Reservada/Indisponível sem nenhum pedido vinculado'
+                        : 'peças marcadas como Reservada/Indisponível sem nenhum pedido vinculado'}
+                    </strong>
+                    <span className="text-[11px] text-amber-800">
+                      Essas peças não pertencem a nenhuma mala ativa e não podem ser adicionadas pelas clientes no site.
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onReleaseOrphanedProducts(orphanedReservedProducts.map((p) => p.id))
+                  }
+                  className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0 shadow-xs"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Liberar para o Estoque ({orphanedReservedProducts.length})</span>
+                </button>
+              </div>
+            )}
+
             {/* Products Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5 sm:gap-4">
               {managedProducts.map((prod) => (
@@ -2019,7 +2069,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  setRestoreStockOnDelete(order.status === 'devolvida');
+                                  setRestoreStockOnDelete(order.status !== 'concluida');
                                   setOrderToDelete(order);
                                 }}
                                 className="p-1 rounded text-stone-400 hover:text-red-600 hover:bg-red-50 transition-colors"
@@ -2117,7 +2167,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                           <button
                             type="button"
                             onClick={() => {
-                              setRestoreStockOnDelete(selectedOrder.status === 'devolvida');
+                              setRestoreStockOnDelete(selectedOrder.status !== 'concluida');
                               setOrderToDelete(selectedOrder);
                             }}
                             className="py-1.5 px-3 bg-white hover:bg-red-50 text-stone-600 hover:text-red-600 border border-stone-200 hover:border-red-300 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
@@ -2744,30 +2794,23 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
               </div>
             </div>
 
-            {/* Opção para devolver as peças da mala ao estoque (somente se status for Devolvida) */}
-            {orderToDelete.status === 'devolvida' ? (
-              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={restoreStockOnDelete}
-                  onChange={(e) => setRestoreStockOnDelete(e.target.checked)}
-                  className="rounded text-emerald-600 focus:ring-emerald-500 mt-0.5"
-                />
-                <div className="text-xs">
-                  <span className="font-bold text-emerald-950 block">Liberar peças no estoque da loja</span>
-                  <span className="text-emerald-800 text-[11px] leading-tight block mt-0.5">
-                    Reativa automaticamente as peças desta mala para pronta entrega no site.
-                  </span>
-                </div>
-              </label>
-            ) : (
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
-                <Lock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                <span>
-                  As peças só podem ser liberadas ao estoque se o pedido estiver com o status <strong>Devolvida</strong>.
+            {/* Opção para devolver as peças da mala ao estoque ao excluir o pedido */}
+            <label className="flex items-start gap-2.5 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={restoreStockOnDelete}
+                onChange={(e) => setRestoreStockOnDelete(e.target.checked)}
+                className="rounded text-emerald-600 focus:ring-emerald-500 mt-0.5"
+              />
+              <div className="text-xs">
+                <span className="font-bold text-emerald-950 block">Liberar peças no estoque da loja</span>
+                <span className="text-emerald-800 text-[11px] leading-tight block mt-0.5">
+                  {orderToDelete.status === 'concluida'
+                    ? 'Marque apenas se a venda foi cancelada e as peças devem voltar ao estoque.'
+                    : 'Reativa automaticamente as peças desta mala para pronta entrega no site (exceto se estiverem em outro pedido ativo).'}
                 </span>
               </div>
-            )}
+            </label>
 
             <p className="text-xs text-stone-600 leading-relaxed">
               Tem certeza que deseja excluir o pedido <strong className="text-stone-900">#{orderToDelete.id}</strong>? Essa ação removerá o pedido da lista de malas.

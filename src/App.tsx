@@ -93,6 +93,78 @@ function loadStoredOrders(storeId: string): MalaOrder[] {
   return [];
 }
 
+function getManualReservedStorageKey(storeId: string): string {
+  return storeId === 'jo-bolsas' ? 'jb_manual_reserved' : `jb_manual_reserved__${storeId}`;
+}
+
+function getManualReservedIds(storeId: string): Set<string> {
+  try {
+    const raw = localStorage.getItem(getManualReservedStorageKey(storeId));
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed.map((id) => String(id).trim())) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function setManualReservedId(productId: string, isManualReserved: boolean, storeId: string) {
+  const set = getManualReservedIds(storeId);
+  const cleanId = String(productId).trim();
+  if (isManualReserved) {
+    set.add(cleanId);
+  } else {
+    set.delete(cleanId);
+  }
+  localStorage.setItem(getManualReservedStorageKey(storeId), JSON.stringify(Array.from(set)));
+}
+
+function clearManualReservedIds(productIds: string[], storeId: string) {
+  if (productIds.length === 0) return;
+  const set = getManualReservedIds(storeId);
+  let changed = false;
+  productIds.forEach((id) => {
+    const clean = String(id).trim();
+    if (set.delete(clean)) changed = true;
+  });
+  if (changed) {
+    localStorage.setItem(getManualReservedStorageKey(storeId), JSON.stringify(Array.from(set)));
+  }
+}
+
+function reconcileOrphanedReservedProducts(
+  productsList: Product[],
+  ordersList: MalaOrder[],
+  storeId: string
+): { products: Product[]; releasedIds: string[] } {
+  const orderItemIds = new Set<string>();
+  ordersList.forEach((ord) => {
+    ord.items?.forEach((it) => {
+      if (it?.product?.id) {
+        orderItemIds.add(String(it.product.id).trim());
+      }
+    });
+  });
+
+  const manualReservedIds = getManualReservedIds(storeId);
+  const releasedIds: string[] = [];
+
+  const nextProducts = productsList.map((p) => {
+    const cleanId = String(p.id).trim();
+    if (
+      p.inStock === false &&
+      !orderItemIds.has(cleanId) &&
+      !manualReservedIds.has(cleanId)
+    ) {
+      releasedIds.push(cleanId);
+      return { ...p, storeId, inStock: true };
+    }
+    return p;
+  });
+
+  return { products: nextProducts, releasedIds };
+}
+
 function AppContent() {
   const { currentStore, isDefaultStore, hasLoadedCloudStores, saveStoreConfig } = useStore();
   const activeStoreId = currentStore.id || 'jo-bolsas';
@@ -370,6 +442,7 @@ function AppContent() {
 
     // Marca as peças reservadas nesta mala como indisponíveis (inStock = false) para outros clientes
     const reservedProductIds = new Set(scopedOrder.items.map((item) => String(item.product.id).trim()));
+    clearManualReservedIds(Array.from(reservedProductIds), activeStoreId);
 
     setProducts((prevProducts) => {
       const updated = prevProducts.map((p) =>
@@ -470,28 +543,47 @@ function AppContent() {
     }
   };
 
-  // Delete order from Consultora Dashboard (libera peças apenas se o pedido estiver com status 'devolvida')
-  const handleDeleteOrder = (orderId: string, restoreStock: boolean = false) => {
+  // Delete order from Consultora Dashboard (libera peças ao excluir o pedido se não estiverem em outro pedido ativo)
+  const handleDeleteOrder = (orderId: string, restoreStock: boolean = true) => {
     const orderToDelete = orders.find((o) => o.id === orderId);
 
     const updatedOrders = orders.filter((o) => o.id !== orderId);
     setOrders(updatedOrders);
     localStorage.setItem(getOrdersStorageKey(activeStoreId), JSON.stringify(updatedOrders));
 
-    // Validação: só libera peças no estoque se o pedido estiver com status "Devolvida"
-    if (restoreStock && orderToDelete && orderToDelete.status === 'devolvida') {
-      const orderItemIds = new Set(orderToDelete.items.map((it) => String(it.product.id).trim()));
-      setProducts((prevProducts) => {
-        const updated = prevProducts.map((p) =>
-          orderItemIds.has(String(p.id).trim())
-            ? { ...p, storeId: activeStoreId, inStock: true }
-            : p
-        );
-        saveStoredProducts(updated, activeStoreId);
-        return updated;
+    if (restoreStock && orderToDelete) {
+      const remainingOrderItemIds = new Set<string>();
+      updatedOrders.forEach((ord) => {
+        ord.items?.forEach((it) => {
+          if (it?.product?.id) {
+            remainingOrderItemIds.add(String(it.product.id).trim());
+          }
+        });
       });
-      if (isSupabaseConfigured()) {
-        setProductsStockBatchInSupabase(Array.from(orderItemIds), true, activeStoreId);
+
+      const idsToRelease = Array.from(
+        new Set(
+          orderToDelete.items
+            .map((it) => String(it.product.id).trim())
+            .filter((id) => id && !remainingOrderItemIds.has(id))
+        )
+      );
+
+      if (idsToRelease.length > 0) {
+        const releaseSet = new Set(idsToRelease);
+        clearManualReservedIds(idsToRelease, activeStoreId);
+        setProducts((prevProducts) => {
+          const updated = prevProducts.map((p) =>
+            releaseSet.has(String(p.id).trim())
+              ? { ...p, storeId: activeStoreId, inStock: true }
+              : p
+          );
+          saveStoredProducts(updated, activeStoreId);
+          return updated;
+        });
+        if (isSupabaseConfigured()) {
+          setProductsStockBatchInSupabase(idsToRelease, true, activeStoreId);
+        }
       }
     }
 
@@ -546,6 +638,7 @@ function AppContent() {
       return p;
     });
 
+    clearManualReservedIds(Array.from(orderItemIds), activeStoreId);
     saveStoredProducts(updatedProducts, activeStoreId);
     setProducts(updatedProducts);
 
@@ -583,9 +676,40 @@ function AppContent() {
     return { success: true, releasedCount, message };
   };
 
+  // Libera peças que ficaram marcadas como reservadas/indisponíveis sem nenhum pedido vinculado
+  const handleReleaseOrphanedProducts = async (productIds: string[]) => {
+    const cleanIds = Array.from(new Set(productIds.map((id) => String(id).trim()).filter(Boolean)));
+    if (cleanIds.length === 0) return;
+
+    const releaseSet = new Set(cleanIds);
+    clearManualReservedIds(cleanIds, activeStoreId);
+
+    setProducts((prevProducts) => {
+      const updated = prevProducts.map((p) =>
+        releaseSet.has(String(p.id).trim())
+          ? { ...p, storeId: activeStoreId, inStock: true }
+          : p
+      );
+      saveStoredProducts(updated, activeStoreId);
+      return updated;
+    });
+
+    if (isSupabaseConfigured()) {
+      const ok = await setProductsStockBatchInSupabase(cleanIds, true, activeStoreId);
+      if (ok) {
+        showToast(`${cleanIds.length} ${cleanIds.length === 1 ? 'peça liberada' : 'peças liberadas'} de volta para o catálogo!`);
+      } else {
+        showToast('Peças liberadas localmente; verifique a conexão com o banco de dados.');
+      }
+    } else {
+      showToast(`${cleanIds.length} ${cleanIds.length === 1 ? 'peça liberada' : 'peças liberadas'} de volta para o catálogo!`);
+    }
+  };
+
   // Handlers for updating photos, descriptions, and values across the active store
   const handleUpdateProduct = (updated: Product) => {
     const scopedProduct: Product = { ...updated, storeId: activeStoreId };
+    setManualReservedId(scopedProduct.id, scopedProduct.inStock === false, activeStoreId);
     const next = updateStoredProduct(scopedProduct, activeStoreId);
     setProducts(next);
     // Also update malaItems if the modified item is in the user's bag
@@ -700,32 +824,49 @@ function AppContent() {
           setIsLoadingCloudCatalog(true);
         }
         try {
-          // 1. Produtos da loja ativa (aceita lista vazia caso a loja ainda não tenha peças)
-          const cloudProducts = await fetchProductsFromSupabase(activeStoreId);
-          if (!isCancelled && cloudProducts !== null) {
-            const deletedIds = getDeletedProductIds(activeStoreId);
-            const filtered = cloudProducts.filter((p) => !deletedIds.has(String(p.id).trim()));
-            saveCloudProducts(filtered, activeStoreId);
-            setProducts(filtered);
-          }
+          const [cloudProducts, cloudOrders, cloudPromo] = await Promise.all([
+            fetchProductsFromSupabase(activeStoreId),
+            fetchMalaOrdersFromSupabase(activeStoreId),
+            fetchSpecialPromotionFromSupabase(),
+          ]);
 
-          // 2. Pedidos da loja ativa
-          const cloudOrders = await fetchMalaOrdersFromSupabase(activeStoreId);
-          if (!isCancelled && cloudOrders !== null) {
-            setOrders(cloudOrders);
-            localStorage.setItem(getOrdersStorageKey(activeStoreId), JSON.stringify(cloudOrders));
-          }
+          if (!isCancelled) {
+            if (cloudOrders !== null) {
+              setOrders(cloudOrders);
+              localStorage.setItem(getOrdersStorageKey(activeStoreId), JSON.stringify(cloudOrders));
+            }
 
-          // 3. Promoções e Datas Especiais (mantendo janela de campanhas desativada)
-          const cloudPromo = await fetchSpecialPromotionFromSupabase();
-          if (!isCancelled && cloudPromo) {
-            const disabledPromo: SpecialDatePromotion = cloudPromo.isActive
-              ? { ...cloudPromo, isActive: false }
-              : cloudPromo;
-            setSpecialCampaign(disabledPromo);
-            saveStoredSpecialPromotion(disabledPromo);
-            if (cloudPromo.isActive) {
-              upsertSpecialPromotionInSupabase(disabledPromo);
+            if (cloudProducts !== null) {
+              const deletedIds = getDeletedProductIds(activeStoreId);
+              const filtered = cloudProducts.filter((p) => !deletedIds.has(String(p.id).trim()));
+
+              if (cloudOrders !== null) {
+                const { products: reconciled, releasedIds } = reconcileOrphanedReservedProducts(
+                  filtered,
+                  cloudOrders,
+                  activeStoreId
+                );
+                saveCloudProducts(reconciled, activeStoreId);
+                setProducts(reconciled);
+                if (releasedIds.length > 0) {
+                  setProductsStockBatchInSupabase(releasedIds, true, activeStoreId);
+                }
+              } else {
+                saveCloudProducts(filtered, activeStoreId);
+                setProducts(filtered);
+              }
+            }
+
+            // 3. Promoções e Datas Especiais (mantendo janela de campanhas desativada)
+            if (cloudPromo) {
+              const disabledPromo: SpecialDatePromotion = cloudPromo.isActive
+                ? { ...cloudPromo, isActive: false }
+                : cloudPromo;
+              setSpecialCampaign(disabledPromo);
+              saveStoredSpecialPromotion(disabledPromo);
+              if (cloudPromo.isActive) {
+                upsertSpecialPromotionInSupabase(disabledPromo);
+              }
             }
           }
         } catch (err) {
@@ -736,6 +877,17 @@ function AppContent() {
           }
         }
       } else {
+        const localProducts = getStoredProducts(activeStoreId);
+        const localOrders = loadStoredOrders(activeStoreId);
+        const { products: reconciled, releasedIds } = reconcileOrphanedReservedProducts(
+          localProducts,
+          localOrders,
+          activeStoreId
+        );
+        if (releasedIds.length > 0) {
+          saveStoredProducts(reconciled, activeStoreId);
+          setProducts(reconciled);
+        }
         setIsLoadingCloudCatalog(false);
       }
     };
@@ -946,6 +1098,7 @@ function AppContent() {
           onUpdateOrderStatus={handleUpdateOrderStatus}
           onDeleteOrder={handleDeleteOrder}
           onReleaseOrderProducts={handleReleaseOrderProducts}
+          onReleaseOrphanedProducts={handleReleaseOrphanedProducts}
           onReturnToStore={() => {
             window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
             handleLogoutSeller();
@@ -966,6 +1119,7 @@ function AppContent() {
             }
             const reservedIds = new Set(scopedOrder.items.map((item) => String(item.product.id).trim()));
             if (reservedIds.size > 0) {
+              clearManualReservedIds(Array.from(reservedIds), activeStoreId);
               setProducts((prevProducts) => {
                 const updated = prevProducts.map((p) =>
                   reservedIds.has(String(p.id).trim())
