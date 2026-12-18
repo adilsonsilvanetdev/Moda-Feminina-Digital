@@ -548,6 +548,43 @@ export async function updateOrderStatusInSupabase(
 }
 
 /**
+ * Atualiza os itens de um pedido no Supabase (ex: marcar peças individuais como devolvidas/vendidas)
+ */
+export async function updateOrderItemsInSupabase(
+  orderId: string,
+  items: MalaOrder['items'],
+  storeId?: string
+): Promise<boolean> {
+  const client = getSupabaseClient();
+  if (!client) return false;
+
+  const cleanStoreId = normalizeStoreId(storeId);
+
+  try {
+    const { error } = await client
+      .from('mala_orders')
+      .update({ items, updated_at: new Date().toISOString() })
+      .eq('id', orderId)
+      .eq('store_id', cleanStoreId);
+
+    if (error) {
+      if (isMissingStoreIdColumnError(error) && cleanStoreId === DEFAULT_STORE_ID) {
+        const retry = await client
+          .from('mala_orders')
+          .update({ items, updated_at: new Date().toISOString() })
+          .eq('id', orderId);
+        if (!retry.error) return true;
+      }
+      console.warn('Erro ao atualizar itens do pedido no Supabase:', error.message);
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Exclui um pedido de mala no Supabase pelo ID e loja
  */
 export async function deleteMalaOrderFromSupabase(orderId: string, storeId?: string): Promise<boolean> {

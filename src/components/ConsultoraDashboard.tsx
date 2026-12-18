@@ -25,6 +25,11 @@ import { useStore } from '../contexts/StoreContext';
 interface ConsultoraDashboardProps {
   orders: MalaOrder[];
   onUpdateOrderStatus: (orderId: string, newStatus: MalaOrder['status']) => void;
+  onToggleOrderItemResolution?: (
+    orderId: string,
+    productId: string,
+    nextResolution: 'vendida' | 'devolvida'
+  ) => void;
   onDeleteOrder?: (orderId: string, restoreStock?: boolean) => void;
   onReleaseOrderProducts?: (
     orderId: string
@@ -52,6 +57,7 @@ interface ConsultoraDashboardProps {
 export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
   orders,
   onUpdateOrderStatus,
+  onToggleOrderItemResolution,
   onDeleteOrder,
   onReleaseOrderProducts,
   onReleaseOrphanedProducts,
@@ -513,36 +519,127 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
     },
   };
 
+  const getOrderMetrics = (order: MalaOrder) => {
+    const items = order.items || [];
+    const rawItemsCount = items.length;
+    const rawValue = items.reduce((acc, it) => acc + (it.product?.price || 0), 0);
+
+    if (order.status === 'devolvida') {
+      return {
+        rawItemsCount,
+        rawValue,
+        activeCount: 0,
+        activeValue: 0,
+        soldCount: 0,
+        soldValue: 0,
+        returnedCount: rawItemsCount,
+        returnedValue: rawValue,
+      };
+    }
+
+    if (order.status === 'concluida') {
+      let soldCount = 0;
+      let soldValue = 0;
+      let returnedCount = 0;
+      let returnedValue = 0;
+
+      items.forEach((it) => {
+        const price = it.product?.price || 0;
+        if (it.resolution === 'devolvida') {
+          returnedCount += 1;
+          returnedValue += price;
+        } else {
+          soldCount += 1;
+          soldValue += price;
+        }
+      });
+
+      return {
+        rawItemsCount,
+        rawValue,
+        activeCount: 0,
+        activeValue: 0,
+        soldCount,
+        soldValue,
+        returnedCount,
+        returnedValue,
+      };
+    }
+
+    return {
+      rawItemsCount,
+      rawValue,
+      activeCount: rawItemsCount,
+      activeValue: rawValue,
+      soldCount: 0,
+      soldValue: 0,
+      returnedCount: 0,
+      returnedValue: 0,
+    };
+  };
+
   const orderStatusSummary = useMemo(() => {
-    const byStatus: Record<MalaOrder['status'], { count: number; itemsCount: number; totalValue: number }> = {
-      solicitada: { count: 0, itemsCount: 0, totalValue: 0 },
-      em_separacao: { count: 0, itemsCount: 0, totalValue: 0 },
-      em_rota: { count: 0, itemsCount: 0, totalValue: 0 },
-      em_provador_48h: { count: 0, itemsCount: 0, totalValue: 0 },
-      devolvida: { count: 0, itemsCount: 0, totalValue: 0 },
-      concluida: { count: 0, itemsCount: 0, totalValue: 0 },
+    const byStatus: Record<
+      MalaOrder['status'],
+      { count: number; itemsCount: number; totalValue: number; returnedInOrderCount: number }
+    > = {
+      solicitada: { count: 0, itemsCount: 0, totalValue: 0, returnedInOrderCount: 0 },
+      em_separacao: { count: 0, itemsCount: 0, totalValue: 0, returnedInOrderCount: 0 },
+      em_rota: { count: 0, itemsCount: 0, totalValue: 0, returnedInOrderCount: 0 },
+      em_provador_48h: { count: 0, itemsCount: 0, totalValue: 0, returnedInOrderCount: 0 },
+      devolvida: { count: 0, itemsCount: 0, totalValue: 0, returnedInOrderCount: 0 },
+      concluida: { count: 0, itemsCount: 0, totalValue: 0, returnedInOrderCount: 0 },
     };
 
-    let totalItems = 0;
-    let totalValue = 0;
+    let activeOrders = 0;
+    let activeItems = 0;
+    let activeValue = 0;
+    let soldItems = 0;
+    let soldValue = 0;
+    let returnedItems = 0;
+    let returnedValue = 0;
 
     orders.forEach((order) => {
-      const orderItems = order.items?.length || 0;
-      const orderValue = (order.items || []).reduce((acc, it) => acc + (it.product?.price || 0), 0);
-      totalItems += orderItems;
-      totalValue += orderValue;
+      const m = getOrderMetrics(order);
+      if (order.status !== 'devolvida' && order.status !== 'concluida') {
+        activeOrders += 1;
+      }
+
+      activeItems += m.activeCount;
+      activeValue += m.activeValue;
+      soldItems += m.soldCount;
+      soldValue += m.soldValue;
+      returnedItems += m.returnedCount;
+      returnedValue += m.returnedValue;
+
       const bucket = byStatus[order.status];
       if (bucket) {
         bucket.count += 1;
-        bucket.itemsCount += orderItems;
-        bucket.totalValue += orderValue;
+        if (order.status === 'concluida') {
+          bucket.itemsCount += m.soldCount;
+          bucket.totalValue += m.soldValue;
+          bucket.returnedInOrderCount += m.returnedCount;
+        } else if (order.status === 'devolvida') {
+          bucket.itemsCount += m.returnedCount;
+          bucket.totalValue += m.returnedValue;
+        } else {
+          bucket.itemsCount += m.activeCount;
+          bucket.totalValue += m.activeValue;
+        }
       }
     });
 
     return {
       totalOrders: orders.length,
-      totalItems,
-      totalValue,
+      activeOrders,
+      activeItems,
+      activeValue,
+      soldItems,
+      soldValue,
+      returnedItems,
+      returnedValue,
+      totalItems: activeItems + soldItems,
+      totalValue: activeValue + soldValue,
       byStatus,
     };
   }, [orders]);
@@ -566,7 +663,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
     const set = new Set<string>();
     orders.forEach((o) => {
       o.items?.forEach((it) => {
-        if (it?.product?.id) {
+        if (it?.product?.id && it.resolution !== 'devolvida') {
           set.add(String(it.product.id).trim());
         }
       });
@@ -1806,27 +1903,52 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
           <div className="space-y-6">
             {/* Dashboard de Status das Malas */}
             <div className="bg-white rounded-2xl border border-[#F0D5DD] p-5 sm:p-6 shadow-xs space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div>
                   <span className="text-[11px] font-bold uppercase tracking-wider text-[#B84E67] flex items-center gap-1.5">
                     <BarChart3 className="w-3.5 h-3.5" />
                     <span>Dashboard de Status das Malas</span>
                   </span>
                   <h2 className="font-editorial text-xl sm:text-2xl font-medium text-[#181316] mt-0.5">
-                    Acompanhamento de Pedidos ({orderStatusSummary.totalOrders})
+                    Acompanhamento de Pedidos ({orderStatusSummary.activeOrders} {orderStatusSummary.activeOrders === 1 ? 'ativo' : 'ativos'} · {orderStatusSummary.totalOrders} total)
                   </h2>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
                   <div className="bg-[#FAF6F7] border border-[#F0D5DD] rounded-xl px-3.5 py-2">
-                    <span className="text-[#7A6B73] block text-[10px] uppercase font-semibold">Peças em Pedidos</span>
-                    <strong className="text-sm text-[#181316] tabular-nums">{orderStatusSummary.totalItems} peças</strong>
-                  </div>
-                  <div className="bg-[#FAF6F7] border border-[#F0D5DD] rounded-xl px-3.5 py-2">
-                    <span className="text-[#7A6B73] block text-[10px] uppercase font-semibold">Valor Total Movimentado</span>
-                    <strong className="text-sm text-[#B84E67] tabular-nums">
-                      R$ {orderStatusSummary.totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    <span className="text-[#7A6B73] block text-[10px] uppercase font-semibold">
+                      Em Atendimento (Ativas)
+                    </span>
+                    <strong className="text-sm text-[#181316] tabular-nums block">
+                      {orderStatusSummary.activeItems} {orderStatusSummary.activeItems === 1 ? 'peça' : 'peças'}
                     </strong>
+                    <span className="text-[11px] text-[#7A6B73] tabular-nums">
+                      R$ {orderStatusSummary.activeValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} em prova
+                    </span>
+                  </div>
+
+                  <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl px-3.5 py-2">
+                    <span className="text-emerald-800 block text-[10px] uppercase font-semibold">
+                      Finalizadas (Faturado)
+                    </span>
+                    <strong className="text-sm text-emerald-900 tabular-nums block">
+                      R$ {orderStatusSummary.soldValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </strong>
+                    <span className="text-[11px] text-emerald-700 tabular-nums">
+                      {orderStatusSummary.soldItems} {orderStatusSummary.soldItems === 1 ? 'peça vendida' : 'peças vendidas'}
+                    </span>
+                  </div>
+
+                  <div className="bg-rose-50/70 border border-rose-200 rounded-xl px-3.5 py-2">
+                    <span className="text-rose-800 block text-[10px] uppercase font-semibold">
+                      Devolvidas
+                    </span>
+                    <strong className="text-sm text-rose-900 tabular-nums block">
+                      {orderStatusSummary.returnedItems} {orderStatusSummary.returnedItems === 1 ? 'peça' : 'peças'}
+                    </strong>
+                    <span className="text-[11px] text-rose-700 tabular-nums">
+                      R$ {orderStatusSummary.returnedValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} devolvido
+                    </span>
                   </div>
                 </div>
               </div>
@@ -1869,8 +1991,8 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                     </span>
                   </div>
                   <div className="text-xl font-bold tabular-nums mt-1">{orderStatusSummary.totalOrders}</div>
-                  <div className={`text-[10px] mt-0.5 tabular-nums ${statusFilter === 'all' ? 'text-stone-300' : 'text-[#7A6B73]'}`}>
-                    {orderStatusSummary.totalItems} peças
+                  <div className={`text-[10px] mt-0.5 tabular-nums truncate ${statusFilter === 'all' ? 'text-stone-300' : 'text-[#7A6B73]'}`}>
+                    {orderStatusSummary.activeItems} ativas · {orderStatusSummary.soldItems} vend.
                   </div>
                 </button>
 
@@ -1878,6 +2000,18 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                   const meta = statusLabels[st];
                   const data = orderStatusSummary.byStatus[st];
                   const isActive = statusFilter === st;
+                  const unitLabel =
+                    st === 'concluida'
+                      ? data.itemsCount === 1
+                        ? 'vendida'
+                        : 'vendidas'
+                      : st === 'devolvida'
+                      ? data.itemsCount === 1
+                        ? 'devolvida'
+                        : 'devolvidas'
+                      : data.itemsCount === 1
+                      ? 'peça'
+                      : 'peças';
 
                   return (
                     <button
@@ -1900,7 +2034,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                         {data.count}
                       </div>
                       <div className="text-[10px] text-stone-500 mt-0.5 truncate tabular-nums">
-                        {data.itemsCount} {data.itemsCount === 1 ? 'peça' : 'peças'} · R$ {data.totalValue.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}
+                        {data.itemsCount} {unitLabel} · R$ {data.totalValue.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}
                       </div>
                     </button>
                   );
@@ -2040,7 +2174,31 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                         </div>
 
                         <div className="mt-3 pt-2 border-t border-stone-100 flex items-center justify-between text-[11px]">
-                          <span className="text-[#B84E67] font-semibold">{order.items.length} peças · R$ {order.items.reduce((acc, it) => acc + it.product.price, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                          {(() => {
+                            const m = getOrderMetrics(order);
+                            if (order.status === 'devolvida') {
+                              return (
+                                <span className="text-rose-700 font-semibold">
+                                  {m.returnedCount} {m.returnedCount === 1 ? 'devolvida' : 'devolvidas'} · R$ 0,00 faturado
+                                </span>
+                              );
+                            }
+                            if (order.status === 'concluida') {
+                              return (
+                                <span className="text-emerald-800 font-semibold">
+                                  {m.soldCount} {m.soldCount === 1 ? 'vendida' : 'vendidas'}
+                                  {m.returnedCount > 0 ? ` (${m.returnedCount} dev.)` : ''} · R${' '}
+                                  {m.soldValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                </span>
+                              );
+                            }
+                            return (
+                              <span className="text-[#B84E67] font-semibold">
+                                {m.rawItemsCount} {m.rawItemsCount === 1 ? 'peça' : 'peças'} · R${' '}
+                                {m.rawValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                              </span>
+                            );
+                          })()}
                           <span className="font-medium text-stone-700 bg-stone-100 px-1.5 py-0.5 rounded text-[10px]">
                             {order.scheduledDate || order.createdAt || 'Ativa'}
                           </span>
@@ -2175,14 +2333,43 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                     {/* Items in the Bag & Validated Stock Release */}
                     <div className="space-y-3">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div>
-                          <h3 className="text-xs font-semibold text-stone-900 uppercase tracking-wider">
-                            Peças na Mala ({selectedOrder.items.length} de {MAX_MALA_ITEMS})
-                          </h3>
-                          <span className="text-xs text-stone-600 font-medium">
-                            Total consignado: R$ {selectedOrder.items.reduce((acc, it) => acc + it.product.price, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                          </span>
-                        </div>
+                        {(() => {
+                          const m = getOrderMetrics(selectedOrder);
+                          return (
+                            <div>
+                              <h3 className="text-xs font-semibold text-stone-900 uppercase tracking-wider">
+                                {selectedOrder.status === 'devolvida'
+                                  ? `Peças Devolvidas (${selectedOrder.items.length} de ${MAX_MALA_ITEMS})`
+                                  : selectedOrder.status === 'concluida'
+                                  ? `Peças Finalizadas (${m.soldCount} ${m.soldCount === 1 ? 'vendida' : 'vendidas'} de ${selectedOrder.items.length})`
+                                  : `Peças na Mala (${selectedOrder.items.length} de ${MAX_MALA_ITEMS})`}
+                              </h3>
+                              {selectedOrder.status === 'devolvida' ? (
+                                <span className="text-xs text-rose-700 font-medium block mt-0.5">
+                                  Faturado: R$ 0,00 · Devolvido ao catálogo: R${' '}
+                                  {m.returnedValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                </span>
+                              ) : selectedOrder.status === 'concluida' ? (
+                                <span className="text-xs text-emerald-800 font-medium block mt-0.5">
+                                  Total faturado: R${' '}
+                                  {m.soldValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                  {m.returnedCount > 0 && (
+                                    <span className="text-rose-700">
+                                      {' '}
+                                      · {m.returnedCount} {m.returnedCount === 1 ? 'devolvida' : 'devolvidas'} (-R${' '}
+                                      {m.returnedValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})
+                                    </span>
+                                  )}
+                                </span>
+                              ) : (
+                                <span className="text-xs text-stone-600 font-medium block mt-0.5">
+                                  Total consignado: R${' '}
+                                  {m.rawValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
 
                         {(() => {
                           const isReturned = selectedOrder.status === 'devolvida';
@@ -2259,6 +2446,12 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                         })()}
                       </div>
 
+                      {selectedOrder.status === 'concluida' && onToggleOrderItemResolution && (
+                        <div className="px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-[11px] text-stone-600">
+                          A cliente devolveu alguma peça desta mala? Marque como <strong>Devolvida</strong> abaixo para descontar do valor faturado e liberar a peça de volta para a loja.
+                        </div>
+                      )}
+
                       {releaseFeedback && releaseFeedback.orderId === selectedOrder.id && (
                         <div
                           className={`p-3 rounded-xl border text-xs font-medium flex items-center gap-2 ${
@@ -2276,13 +2469,20 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                         </div>
                       )}
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-80 overflow-y-auto pr-1">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-96 overflow-y-auto pr-1">
                         {selectedOrder.items.map((item) => {
                           const isReservedLive = liveReservedProductIds.has(String(item.product.id).trim());
+                          const isItemReturned =
+                            selectedOrder.status === 'devolvida' ||
+                            (selectedOrder.status === 'concluida' && item.resolution === 'devolvida');
                           return (
                             <div
                               key={item.product.id}
-                              className="flex items-center gap-3 p-3 rounded-xl border border-stone-200 bg-stone-50/50"
+                              className={`flex items-start gap-3 p-3 rounded-xl border ${
+                                isItemReturned
+                                  ? 'border-rose-200 bg-rose-50/40'
+                                  : 'border-stone-200 bg-stone-50/50'
+                              }`}
                             >
                               <img
                                 src={item.product.image}
@@ -2315,9 +2515,39 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                                     {isReservedLive ? 'Reservada na mala' : 'Disponível no estoque'}
                                   </span>
                                 </div>
-                                <div className="text-xs font-medium text-stone-900 mt-1 tabular-nums">
+                                <div className={`text-xs font-medium mt-1 tabular-nums ${isItemReturned ? 'line-through text-stone-400' : 'text-stone-900'}`}>
                                   R$ {item.product.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                                 </div>
+                                {selectedOrder.status === 'concluida' && onToggleOrderItemResolution && (
+                                  <div className="mt-2 flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onToggleOrderItemResolution(selectedOrder.id, item.product.id, 'vendida')
+                                      }
+                                      className={`px-2 py-1 rounded-md text-[10px] font-semibold border cursor-pointer transition-colors ${
+                                        item.resolution !== 'devolvida'
+                                          ? 'bg-emerald-700 text-white border-emerald-700'
+                                          : 'bg-white text-stone-600 border-stone-300 hover:bg-stone-100'
+                                      }`}
+                                    >
+                                      Vendida
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onToggleOrderItemResolution(selectedOrder.id, item.product.id, 'devolvida')
+                                      }
+                                      className={`px-2 py-1 rounded-md text-[10px] font-semibold border cursor-pointer transition-colors ${
+                                        item.resolution === 'devolvida'
+                                          ? 'bg-rose-600 text-white border-rose-600'
+                                          : 'bg-white text-stone-600 border-stone-300 hover:bg-rose-50 hover:text-rose-700'
+                                      }`}
+                                    >
+                                      Devolvida
+                                    </button>
+                                  </div>
+                                )}
                               </div>
                             </div>
                           );

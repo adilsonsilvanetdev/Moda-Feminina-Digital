@@ -59,6 +59,7 @@ export interface MalaItem {
   requestSecondarySize?: boolean; // Levar tamanho reserva para comparar
   secondarySize?: string;
   notes?: string;
+  resolution?: 'vendida' | 'devolvida'; // Controle de peça vendida ou devolvida na finalização
 }
 
 export interface StylistQuizAnswers {

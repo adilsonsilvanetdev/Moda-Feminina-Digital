@@ -43,6 +43,7 @@ import {
   saveMalaOrderInSupabase, 
   fetchMalaOrdersFromSupabase,
   updateOrderStatusInSupabase,
+  updateOrderItemsInSupabase,
   fetchSpecialPromotionFromSupabase, 
   upsertSpecialPromotionInSupabase, 
   deleteMalaOrderFromSupabase,
@@ -140,7 +141,7 @@ function reconcileOrphanedReservedProducts(
   const orderItemIds = new Set<string>();
   ordersList.forEach((ord) => {
     ord.items?.forEach((it) => {
-      if (it?.product?.id) {
+      if (it?.product?.id && it.resolution !== 'devolvida') {
         orderItemIds.add(String(it.product.id).trim());
       }
     });
@@ -543,6 +544,76 @@ function AppContent() {
     }
   };
 
+  // Toggle individual item resolution ('vendida' vs 'devolvida') inside finalized orders and sync stock
+  const handleToggleOrderItemResolution = (
+    orderId: string,
+    productId: string,
+    nextResolution: 'vendida' | 'devolvida'
+  ) => {
+    const cleanProductId = String(productId).trim();
+    const targetOrder = orders.find((o) => o.id === orderId);
+    if (!targetOrder) return;
+
+    const updatedItems = targetOrder.items.map((it) =>
+      String(it.product.id).trim() === cleanProductId
+        ? {
+            ...it,
+            resolution: nextResolution,
+            product: {
+              ...it.product,
+              inStock: nextResolution === 'devolvida' ? true : false,
+            },
+          }
+        : it
+    );
+
+    const updatedOrders = orders.map((ord) =>
+      ord.id === orderId ? { ...ord, items: updatedItems } : ord
+    );
+    setOrders(updatedOrders);
+    localStorage.setItem(getOrdersStorageKey(activeStoreId), JSON.stringify(updatedOrders));
+
+    // Atualiza disponibilidade da peça no estoque (só libera se não estiver ativa/vendida em outro pedido)
+    const isUsedInOtherOrder = updatedOrders.some(
+      (ord) =>
+        ord.id !== orderId &&
+        ord.status !== 'devolvida' &&
+        ord.items?.some(
+          (it) =>
+            String(it.product.id).trim() === cleanProductId &&
+            it.resolution !== 'devolvida'
+        )
+    );
+
+    const shouldBeInStock = nextResolution === 'devolvida' ? !isUsedInOtherOrder : false;
+    if (shouldBeInStock) {
+      clearManualReservedIds([cleanProductId], activeStoreId);
+    }
+
+    setProducts((prevProducts) => {
+      const updated = prevProducts.map((p) =>
+        String(p.id).trim() === cleanProductId
+          ? { ...p, storeId: activeStoreId, inStock: shouldBeInStock }
+          : p
+      );
+      saveStoredProducts(updated, activeStoreId);
+      return updated;
+    });
+
+    if (isSupabaseConfigured()) {
+      updateOrderItemsInSupabase(orderId, updatedItems, activeStoreId);
+      setProductsStockBatchInSupabase([cleanProductId], shouldBeInStock, activeStoreId);
+    }
+
+    showToast(
+      nextResolution === 'devolvida'
+        ? shouldBeInStock
+          ? 'Peça marcada como devolvida, descontada do valor e liberada no estoque!'
+          : 'Peça marcada como devolvida e descontada do valor faturado!'
+        : 'Peça marcada como vendida/faturada!'
+    );
+  };
+
   // Delete order from Consultora Dashboard (libera peças ao excluir o pedido se não estiverem em outro pedido ativo)
   const handleDeleteOrder = (orderId: string, restoreStock: boolean = true) => {
     const orderToDelete = orders.find((o) => o.id === orderId);
@@ -555,7 +626,7 @@ function AppContent() {
       const remainingOrderItemIds = new Set<string>();
       updatedOrders.forEach((ord) => {
         ord.items?.forEach((it) => {
-          if (it?.product?.id) {
+          if (it?.product?.id && it.resolution !== 'devolvida') {
             remainingOrderItemIds.add(String(it.product.id).trim());
           }
         });
@@ -1096,6 +1167,7 @@ function AppContent() {
         <ConsultoraDashboard
           orders={orders}
           onUpdateOrderStatus={handleUpdateOrderStatus}
+          onToggleOrderItemResolution={handleToggleOrderItemResolution}
           onDeleteOrder={handleDeleteOrder}
           onReleaseOrderProducts={handleReleaseOrderProducts}
           onReleaseOrphanedProducts={handleReleaseOrphanedProducts}
