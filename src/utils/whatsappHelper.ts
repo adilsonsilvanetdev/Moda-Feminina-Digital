@@ -138,17 +138,19 @@ export function getClientOrderPlainText(
 
   const itemsList = order.items.map((item, idx) => {
     const p = item.product;
+    const itemColor = item.selectedColor || p.color;
     const isBagOrWallet =
       p.category.toLowerCase().includes('bolsa') ||
       p.category.toLowerCase().includes('carteira') ||
       Boolean(p.dimensionsCm) ||
       (p.sizes && p.sizes.includes('CM'));
 
-    const sizeDisplay = isBagOrWallet
-      ? `Medida: ${p.dimensionsCm ? `CM (${p.dimensionsCm})` : 'CM'}`
-      : `Tam: ${item.requestSecondarySize && item.secondarySize ? `${item.selectedSize} (reserva: ${item.secondarySize})` : item.selectedSize}`;
+    const sizeDisplay =
+      isBagOrWallet && (!item.selectedSize || item.selectedSize === 'CM')
+        ? `Medida: ${p.dimensionsCm ? `CM (${p.dimensionsCm})` : 'CM'}`
+        : `Tam: ${item.requestSecondarySize && item.secondarySize ? `${item.selectedSize} (reserva: ${item.secondarySize})` : item.selectedSize}`;
 
-    return `${idx + 1}. *${p.name}*\n   Cor: ${p.color} · ${sizeDisplay} · R$ ${p.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
+    return `${idx + 1}. *${p.name}*\n   Cor: ${itemColor} · ${sizeDisplay} · R$ ${p.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
   }).join('\n\n');
 
   const totalValue = order.items.reduce((acc, it) => acc + it.product.price, 0);
@@ -202,17 +204,19 @@ export function getClientToStoreOrderPlainText(
 
   const itemsList = order.items.map((item, idx) => {
     const p = item.product;
+    const itemColor = item.selectedColor || p.color;
     const isBagOrWallet =
       p.category.toLowerCase().includes("bolsa") ||
       p.category.toLowerCase().includes("carteira") ||
       Boolean(p.dimensionsCm) ||
       (p.sizes && p.sizes.includes("CM"));
 
-    const sizeDisplay = isBagOrWallet
-      ? `Medida: ${p.dimensionsCm ? `CM (${p.dimensionsCm})` : "CM"}`
-      : `Tam: ${item.requestSecondarySize && item.secondarySize ? `${item.selectedSize} (reserva: ${item.secondarySize})` : item.selectedSize}`;
+    const sizeDisplay =
+      isBagOrWallet && (!item.selectedSize || item.selectedSize === "CM")
+        ? `Medida: ${p.dimensionsCm ? `CM (${p.dimensionsCm})` : "CM"}`
+        : `Tam: ${item.requestSecondarySize && item.secondarySize ? `${item.selectedSize} (reserva: ${item.secondarySize})` : item.selectedSize}`;
 
-    return `${idx + 1}. *${p.name}*\n   Cor: ${p.color} · ${sizeDisplay} · R$ ${p.price.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
+    return `${idx + 1}. *${p.name}*\n   Cor: ${itemColor} · ${sizeDisplay} · R$ ${p.price.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
   }).join("\n\n");
 
   const totalValue = order.items.reduce((acc, it) => acc + it.product.price, 0);
@@ -290,17 +294,19 @@ export function getStylistOrderPlainText(
 
   const itemsList = order.items.map((item, idx) => {
     const p = item.product;
+    const itemColor = item.selectedColor || p.color;
     const isBagOrWallet =
       p.category.toLowerCase().includes('bolsa') ||
       p.category.toLowerCase().includes('carteira') ||
       Boolean(p.dimensionsCm) ||
       (p.sizes && p.sizes.includes('CM'));
 
-    const sizeDisplay = isBagOrWallet
-      ? `Medida: ${p.dimensionsCm ? `CM (${p.dimensionsCm})` : 'CM'}`
-      : `Tam: ${item.requestSecondarySize && item.secondarySize ? `${item.selectedSize} (reserva: ${item.secondarySize})` : item.selectedSize}`;
+    const sizeDisplay =
+      isBagOrWallet && (!item.selectedSize || item.selectedSize === 'CM')
+        ? `Medida: ${p.dimensionsCm ? `CM (${p.dimensionsCm})` : 'CM'}`
+        : `Tam: ${item.requestSecondarySize && item.secondarySize ? `${item.selectedSize} (reserva: ${item.secondarySize})` : item.selectedSize}`;
 
-    return `${idx + 1}. *${p.name}*\n   Cor: ${p.color} · ${sizeDisplay} · R$ ${p.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
+    return `${idx + 1}. *${p.name}*\n   Cor: ${itemColor} · ${sizeDisplay} · R$ ${p.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
   }).join('\n\n');
 
   const totalValue = order.items.reduce((acc, it) => acc + it.product.price, 0);

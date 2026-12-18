@@ -458,7 +458,7 @@ export const CheckoutAgendamentoModal: React.FC<CheckoutAgendamentoModalProps> =
                       {i + 1}. {item.product.name}
                     </div>
                     <div className="text-[#7A6B73] mt-0.5">
-                      Cor: {item.product.color} · Tam: {sizeInfo} · R$ {item.product.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      Cor: {item.selectedColor || item.product.color} · Tam: {sizeInfo} · R$ {item.product.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                     </div>
                   </div>
                 );

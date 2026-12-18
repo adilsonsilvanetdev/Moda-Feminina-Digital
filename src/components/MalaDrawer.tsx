@@ -135,7 +135,7 @@ export const MalaDrawer: React.FC<MalaDrawerProps> = ({
                       </div>
 
                       <div className="text-[11px] text-[#7A6B73] mt-0.5">
-                        Cor: {item.product.color}
+                        Cor: {item.selectedColor || item.product.color}
                       </div>
                       {item.product.inStock === false && (
                         <span className="text-[10px] text-amber-900 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded font-bold flex items-center gap-1 w-fit mt-1">

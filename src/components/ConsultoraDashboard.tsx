@@ -172,6 +172,10 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
 
   // Selected items in the stylist's bag (starts empty, no fictional products)
   const [selectedItems, setSelectedItems] = useState<MalaItem[]>([]);
+  const [draftChoicesByProductId, setDraftChoicesByProductId] = useState<
+    Record<string, { color: string; size: string }>
+  >({});
+  const [customColorTargets, setCustomColorTargets] = useState<Record<string, boolean>>({});
 
   // Catalog filtering inside seller's product picker
   const [catalogCategory, setCatalogCategory] = useState<string>('Todas');
@@ -179,7 +183,10 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
   
   // UI feedback states
   const [copiedText, setCopiedText] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
+  const [draftOrderId, setDraftOrderId] = useState<string>(
+    () => `ML-${Math.floor(1000 + Math.random() * 9000)}`
+  );
+  const [bagFormError, setBagFormError] = useState<string | null>(null);
   const [createdSuccessOrder, setCreatedSuccessOrder] = useState<MalaOrder | null>(null);
 
   // Filtered products for Josy to browse
@@ -226,6 +233,66 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
     });
   }, [products, productManagerCategory, productManagerSearch]);
 
+  const standardSizeOptions = [
+    'PP', 'P', 'M', 'G', 'GG', 'G1', 'G2', 'G3',
+    '34', '36', '38', '40', '42', '44',
+    'Único', 'CM',
+  ];
+
+  const commonColorOptions = [
+    'Preto', 'Branco', 'Off-White', 'Bege', 'Caramelo', 'Marrom',
+    'Rosé', 'Rosa', 'Vinho', 'Marsala', 'Vermelho',
+    'Azul Marinho', 'Azul', 'Verde', 'Dourado', 'Prata', 'Nude', 'Cinza', 'Estampado',
+  ];
+
+  const getSizeOptionsForProduct = (product: Product, extraSize?: string): string[] => {
+    const merged = [
+      ...(product.sizes || []),
+      ...standardSizeOptions,
+      ...(extraSize ? [extraSize] : []),
+    ];
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const raw of merged) {
+      const s = String(raw || '').trim();
+      if (s && !seen.has(s)) {
+        seen.add(s);
+        result.push(s);
+      }
+    }
+    return result;
+  };
+
+  const getColorOptionsForProduct = (product: Product, extraColor?: string): string[] => {
+    const productColor = (product.color || '').trim();
+    const splitParts = productColor
+      ? productColor.split(/[/,;]+/).map((part) => part.trim()).filter(Boolean)
+      : [];
+    const merged = [
+      ...(productColor ? [productColor] : []),
+      ...splitParts,
+      ...(extraColor ? [extraColor.trim()] : []),
+      ...commonColorOptions,
+    ];
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const c of merged) {
+      if (c && !seen.has(c.toLowerCase())) {
+        seen.add(c.toLowerCase());
+        result.push(c);
+      }
+    }
+    return result;
+  };
+
+  const getDefaultSizeForProduct = (product: Product): string => {
+    return product.sizes?.[0] || (product.dimensionsCm ? 'CM' : 'M');
+  };
+
+  const getDefaultColorForProduct = (product: Product): string => {
+    return product.color?.trim() || 'Preto';
+  };
+
   // Product selection helpers
   const handleToggleProduct = (product: Product) => {
     const existsIndex = selectedItems.findIndex((it) => it.product.id === product.id);
@@ -237,22 +304,62 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
         if (onShowToast) onShowToast(`A mala atingiu o limite de ${maxLimit} peças.`);
         return;
       }
+      const draft = draftChoicesByProductId[product.id];
+      const chosenSize = draft?.size || getDefaultSizeForProduct(product);
+      const chosenColor = draft?.color || getDefaultColorForProduct(product);
+
       setSelectedItems((prev) => [
         ...prev,
         {
           product,
-          selectedSize: product.sizes[0] || 'M',
+          selectedSize: chosenSize,
+          selectedColor: chosenColor,
           requestSecondarySize: false,
           secondarySize: product.sizes[1] || undefined,
         },
       ]);
+      if (bagFormError) setBagFormError(null);
     }
   };
 
   const handleUpdateItemSize = (productId: string, newSize: string) => {
+    setDraftChoicesByProductId((prev) => {
+      const product = products.find((p) => p.id === productId);
+      const current = prev[productId] || {
+        color: product ? getDefaultColorForProduct(product) : 'Preto',
+        size: newSize,
+      };
+      return { ...prev, [productId]: { ...current, size: newSize } };
+    });
     setSelectedItems((prev) =>
       prev.map((it) =>
         it.product.id === productId ? { ...it, selectedSize: newSize } : it
+      )
+    );
+  };
+
+  const handleUpdateItemColor = (productId: string, newColor: string) => {
+    setDraftChoicesByProductId((prev) => {
+      const product = products.find((p) => p.id === productId);
+      const current = prev[productId] || {
+        color: newColor,
+        size: product ? getDefaultSizeForProduct(product) : 'M',
+      };
+      return { ...prev, [productId]: { ...current, color: newColor } };
+    });
+    setSelectedItems((prev) =>
+      prev.map((it) =>
+        it.product.id === productId ? { ...it, selectedColor: newColor } : it
+      )
+    );
+  };
+
+  const handleUpdateSecondarySize = (productId: string, newSecondarySize: string) => {
+    setSelectedItems((prev) =>
+      prev.map((it) =>
+        it.product.id === productId
+          ? { ...it, requestSecondarySize: true, secondarySize: newSecondarySize }
+          : it
       )
     );
   };
@@ -262,9 +369,12 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
       prev.map((it) => {
         if (it.product.id !== productId) return it;
         const willRequest = !it.requestSecondarySize;
-        const pSizes = it.product.sizes;
-        const curIdx = pSizes.indexOf(it.selectedSize as any);
-        const nextSize = curIdx >= 0 && curIdx < pSizes.length - 1 ? pSizes[curIdx + 1] : pSizes[0];
+        const allSizes = getSizeOptionsForProduct(it.product, it.selectedSize);
+        const curIdx = allSizes.indexOf(it.selectedSize);
+        const nextSize =
+          curIdx >= 0 && curIdx < allSizes.length - 1
+            ? allSizes[curIdx + 1]
+            : allSizes.find((s) => s !== it.selectedSize) || it.selectedSize;
         return {
           ...it,
           requestSecondarySize: willRequest,
@@ -291,7 +401,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
       : `${street.trim()}${number.trim() ? `, ${number.trim()}` : ''}${complement.trim() ? ` - ${complement.trim()}` : ''}`;
 
     return {
-      id: createdSuccessOrder?.id || `ML-${Math.floor(1000 + Math.random() * 9000)}`,
+      id: createdSuccessOrder?.id || draftOrderId,
       customerName: clientName.trim() || 'Cliente Especial',
       customerPhone: clientPhone.trim() || '(11) 99999-8888',
       deliveryType,
@@ -312,6 +422,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
     };
   }, [
     createdSuccessOrder,
+    draftOrderId,
     clientName,
     clientPhone,
     deliveryType,
@@ -335,44 +446,55 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
     return buildStylistToClientWhatsAppLink(draftOrder, undefined, currentStore);
   }, [draftOrder, currentStore]);
 
+  const ensureBagOrderGenerated = (): MalaOrder | null => {
+    if (selectedItems.length === 0) {
+      const msg = 'Selecione pelo menos 1 peça para a mala da cliente.';
+      setBagFormError(msg);
+      onShowToast?.(msg);
+      return null;
+    }
+    if (!clientName.trim() || !clientPhone.trim()) {
+      const msg = 'Informe o Nome Completo e o WhatsApp da Cliente antes de enviar.';
+      setBagFormError(msg);
+      onShowToast?.(msg);
+      return null;
+    }
+
+    setBagFormError(null);
+
+    const newOrder: MalaOrder = {
+      ...draftOrder,
+      id: createdSuccessOrder?.id || draftOrderId,
+      createdAt:
+        createdSuccessOrder?.createdAt ||
+        new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+    };
+
+    const isFirstGeneration = !createdSuccessOrder || createdSuccessOrder.id !== newOrder.id;
+    onCreateOrderByStylist?.(newOrder);
+    setCreatedSuccessOrder(newOrder);
+    setSelectedOrderId(newOrder.id);
+
+    if (isFirstGeneration) {
+      onShowToast?.(`Mala #${newOrder.id} gerada automaticamente em "Malas & Pedidos"!`);
+    }
+
+    return newOrder;
+  };
+
   const handleCopyMessage = () => {
     navigator.clipboard.writeText(liveWhatsAppText);
     setCopiedText(true);
     setTimeout(() => setCopiedText(false), 2500);
-  };
-
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText(liveWhatsAppLink);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2500);
-  };
-
-  const handleSaveAndCreateBag = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!clientName.trim() || !clientPhone.trim()) {
-      alert('Por favor, informe o Nome da Cliente e o WhatsApp.');
-      return;
+    if (clientName.trim() && clientPhone.trim() && selectedItems.length > 0) {
+      ensureBagOrderGenerated();
     }
-    if (selectedItems.length === 0) {
-      alert('Selecione pelo menos 1 peça para a mala da cliente.');
-      return;
-    }
-
-    const newOrder: MalaOrder = {
-      ...draftOrder,
-      id: `ML-${Math.floor(1000 + Math.random() * 9000)}`,
-      createdAt: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
-    };
-
-    if (onCreateOrderByStylist) {
-      onCreateOrderByStylist(newOrder);
-    }
-    setCreatedSuccessOrder(newOrder);
-    setSelectedOrderId(newOrder.id);
   };
 
   const handleResetForm = () => {
     setCreatedSuccessOrder(null);
+    setBagFormError(null);
+    setDraftOrderId(`ML-${Math.floor(1000 + Math.random() * 9000)}`);
     setClientName('');
     setClientPhone('');
     setStreet('');
@@ -839,63 +961,134 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto pr-1">
-                      {selectedItems.map((item) => (
-                        <div
-                          key={item.product.id}
-                          className="p-3 bg-white rounded-xl border border-[#F0D5DD] flex items-start gap-3 shadow-2xs"
-                        >
-                          <img
-                            src={item.product.image}
-                            alt={item.product.name}
-                            className="w-12 h-14 object-cover rounded-lg bg-stone-100 shrink-0"
-                          />
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <div className="flex items-start justify-between gap-1">
-                              <h4 className="text-xs font-semibold text-[#181316] break-words leading-snug">
-                                {item.product.name}
-                              </h4>
-                              <button
-                                onClick={() => handleRemoveItem(item.product.id)}
-                                className="text-stone-400 hover:text-red-600 p-0.5 cursor-pointer"
-                                title="Remover da mala"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-80 overflow-y-auto pr-1">
+                      {selectedItems.map((item) => {
+                        const activeColor = item.selectedColor ?? item.product.color ?? 'Preto';
+                        const colorOptions = getColorOptionsForProduct(item.product, activeColor);
+                        const sizeOptions = getSizeOptionsForProduct(item.product, item.selectedSize);
+                        const trayCustomKey = `tray:${item.product.id}`;
+                        const isCustomColorMode = Boolean(customColorTargets[trayCustomKey]);
 
-                            <div className="flex items-center justify-between text-[11px]">
-                              <span className="text-[#7A6B73]">Cor: {item.product.color}</span>
-                              <span className="font-semibold text-[#181316]">
-                                R$ {item.product.price.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
-                              </span>
-                            </div>
+                        return (
+                          <div
+                            key={item.product.id}
+                            className="p-3 bg-white rounded-xl border border-[#F0D5DD] flex items-start gap-3 shadow-2xs"
+                          >
+                            <img
+                              src={item.product.image}
+                              alt={item.product.name}
+                              className="w-12 h-14 object-cover rounded-lg bg-stone-100 shrink-0"
+                            />
+                            <div className="min-w-0 flex-1 space-y-1.5">
+                              <div className="flex items-start justify-between gap-1">
+                                <h4 className="text-xs font-semibold text-[#181316] break-words leading-snug">
+                                  {item.product.name}
+                                </h4>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveItem(item.product.id)}
+                                  className="text-stone-400 hover:text-red-600 p-0.5 cursor-pointer"
+                                  title="Remover da mala"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
 
-                            <div className="flex items-center gap-2 pt-0.5">
-                              <label className="text-[10px] text-[#5A4D54]">Tam:</label>
-                              <select
-                                value={item.selectedSize}
-                                onChange={(e) => handleUpdateItemSize(item.product.id, e.target.value)}
-                                className="text-[11px] py-0.5 px-1.5 bg-[#FAF6F7] border border-[#F0D5DD] rounded text-[#181316] font-medium cursor-pointer"
-                              >
-                                {item.product.sizes.map((sz) => (
-                                  <option key={sz} value={sz}>{sz}</option>
-                                ))}
-                              </select>
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="text-[#7A6B73] truncate">
+                                  Padrão: {item.product.color || 'N/A'}
+                                </span>
+                                <span className="font-semibold text-[#181316] tabular-nums shrink-0">
+                                  R$ {item.product.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                </span>
+                              </div>
 
-                              <label className="flex items-center gap-1 text-[10px] text-[#5A4D54] cursor-pointer ml-auto">
-                                <input
-                                  type="checkbox"
-                                  checked={item.requestSecondarySize || false}
-                                  onChange={() => handleToggleSecondarySize(item.product.id)}
-                                  className="rounded text-[#B84E67]"
-                                />
-                                <span>+ Reserva</span>
-                              </label>
+                              <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                                <div>
+                                  <label className="text-[10px] text-[#5A4D54] block mb-0.5 font-medium">Cor:</label>
+                                  {isCustomColorMode ? (
+                                    <div className="flex items-center gap-1">
+                                      <input
+                                        type="text"
+                                        value={activeColor}
+                                        placeholder="Digite a cor"
+                                        onChange={(e) => handleUpdateItemColor(item.product.id, e.target.value)}
+                                        className="w-full min-w-0 text-[11px] py-0.5 px-1.5 bg-[#FAF6F7] border border-[#B84E67] rounded text-[#181316] focus:outline-none"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          if (!activeColor.trim()) {
+                                            handleUpdateItemColor(item.product.id, getDefaultColorForProduct(item.product));
+                                          }
+                                          setCustomColorTargets((prev) => ({ ...prev, [trayCustomKey]: false }));
+                                        }}
+                                        className="text-[10px] px-1.5 py-0.5 rounded bg-stone-100 hover:bg-stone-200 text-stone-700 cursor-pointer shrink-0"
+                                        title="Voltar para lista de cores"
+                                      >
+                                        Lista
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <select
+                                      value={activeColor || getDefaultColorForProduct(item.product)}
+                                      onChange={(e) => {
+                                        if (e.target.value === '__custom__') {
+                                          setCustomColorTargets((prev) => ({ ...prev, [trayCustomKey]: true }));
+                                        } else {
+                                          handleUpdateItemColor(item.product.id, e.target.value);
+                                        }
+                                      }}
+                                      className="w-full text-[11px] py-0.5 px-1.5 bg-[#FAF6F7] border border-[#F0D5DD] rounded text-[#181316] font-medium cursor-pointer"
+                                    >
+                                      {colorOptions.map((c) => (
+                                        <option key={c} value={c}>{c}</option>
+                                      ))}
+                                      <option value="__custom__">+ Outra cor...</option>
+                                    </select>
+                                  )}
+                                </div>
+
+                                <div>
+                                  <label className="text-[10px] text-[#5A4D54] block mb-0.5 font-medium">Tam:</label>
+                                  <select
+                                    value={item.selectedSize}
+                                    onChange={(e) => handleUpdateItemSize(item.product.id, e.target.value)}
+                                    className="w-full text-[11px] py-0.5 px-1.5 bg-[#FAF6F7] border border-[#F0D5DD] rounded text-[#181316] font-medium cursor-pointer"
+                                  >
+                                    {sizeOptions.map((sz) => (
+                                      <option key={sz} value={sz}>{sz}</option>
+                                    ))}
+                                  </select>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center justify-between gap-2 pt-0.5">
+                                <label className="flex items-center gap-1 text-[10px] text-[#5A4D54] cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={item.requestSecondarySize || false}
+                                    onChange={() => handleToggleSecondarySize(item.product.id)}
+                                    className="rounded text-[#B84E67]"
+                                  />
+                                  <span>+ Tam. Reserva</span>
+                                </label>
+                                {item.requestSecondarySize && (
+                                  <select
+                                    value={item.secondarySize || ''}
+                                    onChange={(e) => handleUpdateSecondarySize(item.product.id, e.target.value)}
+                                    className="text-[10px] py-0.5 px-1.5 bg-[#FDF2F4] border border-[#F2BAC7] rounded text-[#B84E67] font-semibold cursor-pointer"
+                                  >
+                                    {sizeOptions.map((sz) => (
+                                      <option key={sz} value={sz}>{sz}</option>
+                                    ))}
+                                  </select>
+                                )}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -903,7 +1096,20 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                 {/* Product Catalog Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   {filteredProducts.map((prod) => {
-                    const isSelected = selectedItems.some((it) => it.product.id === prod.id);
+                    const selectedItem = selectedItems.find((it) => it.product.id === prod.id);
+                    const isSelected = Boolean(selectedItem);
+                    const draft = draftChoicesByProductId[prod.id];
+                    const currentColor = selectedItem
+                      ? (selectedItem.selectedColor ?? getDefaultColorForProduct(prod))
+                      : (draft?.color ?? getDefaultColorForProduct(prod));
+                    const currentSize = selectedItem
+                      ? selectedItem.selectedSize
+                      : (draft?.size ?? getDefaultSizeForProduct(prod));
+
+                    const colorOptions = getColorOptionsForProduct(prod, currentColor);
+                    const sizeOptions = getSizeOptionsForProduct(prod, currentSize);
+                    const cardCustomKey = `card:${prod.id}`;
+                    const isCardCustomColor = Boolean(customColorTargets[cardCustomKey]);
 
                     return (
                       <div
@@ -928,7 +1134,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                               {prod.name}
                             </h3>
                             <div className="text-[11px] text-[#7A6B73] mt-0.5">
-                              Cor: {prod.color}
+                              Cor original: {prod.color || 'Única'}
                             </div>
                             <div className="text-xs font-bold text-[#181316] mt-1">
                               R$ {prod.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
@@ -936,8 +1142,73 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                           </div>
                         </div>
 
-                        <div className="mt-3 pt-2.5 border-t border-[#F0D5DD] flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5">
+                        {/* Seletores de Cor e Tamanho para a Vendedora */}
+                        <div className="mt-2.5 grid grid-cols-2 gap-2 bg-[#FAF6F7] p-2 rounded-xl border border-[#F2DEE4]">
+                          <div>
+                            <label className="text-[10px] font-semibold text-[#5A4D54] block mb-0.5">
+                              Cor na mala
+                            </label>
+                            {isCardCustomColor ? (
+                              <div className="flex items-center gap-1">
+                                <input
+                                  type="text"
+                                  value={currentColor}
+                                  placeholder="Digite a cor"
+                                  onChange={(e) => handleUpdateItemColor(prod.id, e.target.value)}
+                                  className="w-full min-w-0 text-[11px] px-1.5 py-1 bg-white border border-[#B84E67] rounded-md text-[#181316] focus:outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (!currentColor.trim()) {
+                                      handleUpdateItemColor(prod.id, getDefaultColorForProduct(prod));
+                                    }
+                                    setCustomColorTargets((prev) => ({ ...prev, [cardCustomKey]: false }));
+                                  }}
+                                  className="text-[10px] px-1.5 py-1 rounded-md bg-stone-200 hover:bg-stone-300 text-stone-700 cursor-pointer shrink-0"
+                                  title="Voltar para lista de cores"
+                                >
+                                  Lista
+                                </button>
+                              </div>
+                            ) : (
+                              <select
+                                value={currentColor || getDefaultColorForProduct(prod)}
+                                onChange={(e) => {
+                                  if (e.target.value === '__custom__') {
+                                    setCustomColorTargets((prev) => ({ ...prev, [cardCustomKey]: true }));
+                                  } else {
+                                    handleUpdateItemColor(prod.id, e.target.value);
+                                  }
+                                }}
+                                className="w-full text-[11px] px-1.5 py-1 bg-white border border-[#F0D5DD] rounded-md text-[#181316] font-medium cursor-pointer focus:outline-none focus:border-[#B84E67]"
+                              >
+                                {colorOptions.map((c) => (
+                                  <option key={c} value={c}>{c}</option>
+                                ))}
+                                <option value="__custom__">+ Outra cor...</option>
+                              </select>
+                            )}
+                          </div>
+
+                          <div>
+                            <label className="text-[10px] font-semibold text-[#5A4D54] block mb-0.5">
+                              Tamanho
+                            </label>
+                            <select
+                              value={currentSize}
+                              onChange={(e) => handleUpdateItemSize(prod.id, e.target.value)}
+                              className="w-full text-[11px] px-1.5 py-1 bg-white border border-[#F0D5DD] rounded-md text-[#181316] font-medium cursor-pointer focus:outline-none focus:border-[#B84E67]"
+                            >
+                              {sizeOptions.map((sz) => (
+                                <option key={sz} value={sz}>{sz}</option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        <div className="mt-2.5 pt-2.5 border-t border-[#F0D5DD] flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
                             <button
                               type="button"
                               onClick={(e) => {
@@ -946,7 +1217,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                                 setIsEditModalOpen(true);
                               }}
                               title="Substituir foto, descrição ou valor desta peça"
-                              className="p-1 text-[#B84E67] hover:bg-[#FAF0F3] rounded-md transition-colors cursor-pointer border border-[#F2BAC7]/40"
+                              className="p-1 text-[#B84E67] hover:bg-[#FAF0F3] rounded-md transition-colors cursor-pointer border border-[#F2BAC7]/40 shrink-0"
                             >
                               <Pencil className="w-3 h-3" />
                             </button>
@@ -958,20 +1229,20 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                                   setProductToDelete(prod);
                                 }}
                                 title={`Excluir apenas "${prod.name}" do catálogo`}
-                                className="p-1 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors cursor-pointer border border-stone-200"
+                                className="p-1 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors cursor-pointer border border-stone-200 shrink-0"
                               >
                                 <Trash2 className="w-3 h-3" />
                               </button>
                             )}
-                            <span className="text-[11px] text-[#5A4D54]">
-                              {prod.dimensionsCm ? `CM: ${prod.dimensionsCm}` : prod.sizes.join(', ')}
+                            <span className="text-[10px] text-[#5A4D54] truncate">
+                              {prod.dimensionsCm ? `CM: ${prod.dimensionsCm}` : `Catálogo: ${prod.sizes.join(', ')}`}
                             </span>
                           </div>
 
                           <button
                             type="button"
                             onClick={() => handleToggleProduct(prod)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1 ${
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1 shrink-0 ${
                               isSelected
                                 ? 'bg-[#181316] text-[#F5BAC7]'
                                 : 'bg-[#FAF6F7] text-[#181316] border border-[#F0D5DD] hover:bg-[#FDF2F4] hover:text-[#B84E67]'
@@ -1001,7 +1272,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
               {/* DADOS IGUAIS QUANDO O CLIENTE SOLICITA PRA RETIRADA OU ENTREGA */}
               <div className="lg:col-span-5 space-y-6">
                 
-                <form onSubmit={handleSaveAndCreateBag} className="bg-white rounded-2xl p-6 border border-[#F2DEE4] shadow-xs space-y-5">
+                <form onSubmit={(e) => e.preventDefault()} className="bg-white rounded-2xl p-6 border border-[#F2DEE4] shadow-xs space-y-5">
                   <div className="border-b border-[#F2DEE4] pb-4">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-[#B84E67]">
                       Passo 2 · Dados do Pedido da Cliente
@@ -1027,7 +1298,10 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                         required
                         placeholder="Ex: Mariana de Albuquerque"
                         value={clientName}
-                        onChange={(e) => setClientName(e.target.value)}
+                        onChange={(e) => {
+                          setClientName(e.target.value);
+                          if (bagFormError) setBagFormError(null);
+                        }}
                         className="w-full text-xs px-3.5 py-2.5 border border-[#F0D5DD] rounded-lg focus:outline-none focus:border-[#B84E67]"
                       />
                     </div>
@@ -1039,7 +1313,10 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                         required
                         placeholder="Ex: (11) 98123-4567"
                         value={clientPhone}
-                        onChange={(e) => setClientPhone(e.target.value)}
+                        onChange={(e) => {
+                          setClientPhone(e.target.value);
+                          if (bagFormError) setBagFormError(null);
+                        }}
                         className="w-full text-xs px-3.5 py-2.5 border border-[#F0D5DD] rounded-lg focus:outline-none focus:border-[#B84E67]"
                       />
                       <span className="text-[10px] text-[#7A6B73] mt-0.5 block">
@@ -1223,27 +1500,60 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                     </div>
                   </div>
 
-                  {/* Submit Actions */}
+                  {/* Submit Actions - Pedido gerado automaticamente */}
                   <div className="pt-3 border-t border-[#F2DEE4] space-y-2.5">
-                    <button
-                      type="submit"
-                      disabled={selectedItems.length === 0}
-                      className="w-full py-3.5 bg-[#181316] text-[#FAF6F7] hover:bg-[#2A2025] rounded-xl text-xs sm:text-sm font-semibold transition-colors flex items-center justify-center gap-2 shadow cursor-pointer disabled:opacity-50"
-                    >
-                      <Sparkles className="w-4 h-4 text-[#F5BAC7]" />
-                      <span>Salvar Mala e Gerar Pedido</span>
-                    </button>
+                    {bagFormError && (
+                      <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-medium flex items-center gap-2">
+                        <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                        <span>{bagFormError}</span>
+                      </div>
+                    )}
 
                     <a
                       href={liveWhatsAppLink}
                       target="_blank"
                       rel="noreferrer"
-                      className="w-full py-3 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs sm:text-sm font-semibold transition-colors flex items-center justify-center gap-2 shadow cursor-pointer text-center"
+                      onClick={(e) => {
+                        const saved = ensureBagOrderGenerated();
+                        if (!saved) {
+                          e.preventDefault();
+                        }
+                      }}
+                      className="w-full py-3.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs sm:text-sm font-semibold transition-colors flex items-center justify-center gap-2 shadow cursor-pointer text-center"
                     >
                       <MessageCircle className="w-4 h-4" />
                       <span>Enviar Seleção Direto para WhatsApp da Cliente</span>
                       <ExternalLink className="w-3.5 h-3.5" />
                     </a>
+
+                    <p className="text-[11px] text-[#7A6B73] text-center">
+                      Ao enviar ou copiar a mensagem, o pedido <strong>#{createdSuccessOrder?.id || draftOrderId}</strong> é salvo automaticamente em <strong>Malas &amp; Pedidos</strong>.
+                    </p>
+
+                    {createdSuccessOrder && (
+                      <div className="p-3.5 rounded-xl bg-[#EBF7F0] border border-[#C3E8D1] space-y-2.5 text-xs">
+                        <div className="flex items-center gap-2 text-emerald-950 font-bold">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                          <span>Pedido #{createdSuccessOrder.id} gerado automaticamente!</span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('orders')}
+                            className="flex-1 py-2 px-3 bg-white border border-emerald-300 text-emerald-900 rounded-lg text-xs font-semibold hover:bg-emerald-50 cursor-pointer"
+                          >
+                            Ver em Malas &amp; Pedidos
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleResetForm}
+                            className="flex-1 py-2 px-3 bg-stone-900 text-white rounded-lg text-xs font-semibold hover:bg-stone-800 cursor-pointer"
+                          >
+                            Montar Nova Mala
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                 </form>
@@ -2004,7 +2314,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                                   {item.product.name}
                                 </h4>
                                 <div className="text-[11px] text-stone-500 mt-0.5">
-                                  Cor: {item.product.color}
+                                  Cor: {item.selectedColor || item.product.color}
                                 </div>
                                 <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
                                   <span className="bg-stone-900 text-white px-2 py-0.5 rounded text-[10px] font-semibold">

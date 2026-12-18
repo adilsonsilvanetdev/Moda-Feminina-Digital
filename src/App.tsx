@@ -954,7 +954,10 @@ function AppContent() {
           onCreateOrderByStylist={(newOrder) => {
             const scopedOrder: MalaOrder = { ...newOrder, storeId: activeStoreId };
             setOrders((prev) => {
-              const next = [scopedOrder, ...prev];
+              const exists = prev.some((o) => o.id === scopedOrder.id);
+              const next = exists
+                ? prev.map((o) => (o.id === scopedOrder.id ? scopedOrder : o))
+                : [scopedOrder, ...prev];
               localStorage.setItem(getOrdersStorageKey(activeStoreId), JSON.stringify(next));
               return next;
             });

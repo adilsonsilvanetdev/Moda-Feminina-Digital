@@ -55,6 +55,7 @@ export interface Product {
 export interface MalaItem {
   product: Product;
   selectedSize: string;
+  selectedColor?: string;
   requestSecondarySize?: boolean; // Levar tamanho reserva para comparar
   secondarySize?: string;
   notes?: string;
