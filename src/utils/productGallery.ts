@@ -157,3 +157,31 @@ export function getProductImageForColor(product: Product, selectedColor?: string
   const match = gallery.find((item) => item.color.trim().toLowerCase() === target);
   return match?.image || product.image;
 }
+
+/**
+ * Identifica textos genéricos salvos no campo de cor que não representam uma cor real
+ * (ex: "Consultar cores disponíveis").
+ */
+export function isPlaceholderColorLabel(color?: string): boolean {
+  if (!color) return true;
+  const normalized = color
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  if (!normalized) return true;
+  return (
+    normalized.includes('consultar cor') ||
+    normalized.includes('consulte cor') ||
+    normalized.includes('cor a consultar') ||
+    normalized.includes('cores disponiveis')
+  );
+}
+
+/**
+ * Retorna o nome da cor para exibição pública ou string vazia quando for texto genérico.
+ */
+export function getDisplayColorLabel(color?: string): string {
+  if (!color || isPlaceholderColorLabel(color)) return '';
+  return color.trim();
+}

@@ -3,7 +3,7 @@ import { ShoppingBag, Check, Eye, Pencil, Flame, Ruler, Clock, ChevronLeft, Chev
 import { Product } from '../types';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { buildProductPurchaseWhatsAppLink, getStoreWhatsAppPhone, getStoreWhatsAppDisplay } from '../utils/whatsappHelper';
-import { getProductGallery } from '../utils/productGallery';
+import { getProductGallery, getDisplayColorLabel } from '../utils/productGallery';
 import { useStore } from '../contexts/StoreContext';
 
 interface ProductCardProps {
@@ -222,8 +222,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           <div className="flex items-center justify-between gap-2 text-xs text-[#9E6170] font-medium">
             <div className="flex items-center gap-1.5 min-w-0">
               <span className="truncate">{product.category}</span>
-              <span aria-hidden="true">·</span>
-              <span className="truncate font-semibold">{activeVariant.color}</span>
+              {getDisplayColorLabel(activeVariant.color) && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="truncate font-semibold">{getDisplayColorLabel(activeVariant.color)}</span>
+                </>
+              )}
             </div>
             {isAvailable ? (
               <span className="text-[10px] text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 font-semibold shrink-0">
