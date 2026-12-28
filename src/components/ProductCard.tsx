@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ShoppingBag, Check, Eye, Pencil, Flame, Ruler, Clock, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Product } from '../types';
 import { WhatsAppIcon } from './WhatsAppIcon';
-import { buildProductPurchaseWhatsAppLink, getStoreWhatsAppPhone, getStoreWhatsAppDisplay } from '../utils/whatsappHelper';
+import { buildProductPurchaseWhatsAppLink, getStoreWhatsAppDisplay } from '../utils/whatsappHelper';
 import { getProductGallery, getDisplayColorLabel } from '../utils/productGallery';
 import { useStore } from '../contexts/StoreContext';
 
@@ -370,18 +370,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               <span>Consultas - WhatsApp</span>
             </a>
           ) : (
-            <a
-              href={`https://wa.me/${getStoreWhatsAppPhone(currentStore)}?text=${encodeURIComponent(
-                `Olá ${currentStore.consultantName || 'Consultora'}! Vi que a peça "${product.name}" está reservada na mala. Gostaria de saber se há previsão de retorno ou se posso entrar na fila de espera!`
-              )}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={`Consultar fila de espera para ${product.name} no WhatsApp`}
-              className="w-full py-2 px-2.5 text-xs font-semibold bg-stone-700 hover:bg-stone-800 text-white rounded-lg transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
+            <button
+              type="button"
+              disabled
+              className="w-full py-2 px-2.5 text-xs font-medium bg-stone-100 text-stone-500 border border-stone-200 rounded-lg cursor-not-allowed flex items-center justify-center gap-1.5 shadow-none"
+              title="Esta peça está reservada no momento"
             >
-              <WhatsAppIcon className="w-3.5 h-3.5 text-white shrink-0" />
-              <span>Consultar no WhatsApp</span>
-            </a>
+              <WhatsAppIcon className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+              <span>Consultas - WhatsApp (Indisponível)</span>
+            </button>
           )}
 
           {/* Botão de Adicionar à Mala Digital (Provador 48h em Casa) */}

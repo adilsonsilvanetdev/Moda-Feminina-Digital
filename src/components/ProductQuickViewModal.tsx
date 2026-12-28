@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, ShoppingBag, Check, Ruler, Pencil, Flame, Info, Clock, ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from 'lucide-react';
 import { Product } from '../types';
 import { WhatsAppIcon } from './WhatsAppIcon';
-import { buildProductPurchaseWhatsAppLink, getStoreWhatsAppPhone } from '../utils/whatsappHelper';
+import { buildProductPurchaseWhatsAppLink } from '../utils/whatsappHelper';
 import { getProductGallery, getDisplayColorLabel } from '../utils/productGallery';
 import { useStore } from '../contexts/StoreContext';
 
@@ -513,17 +513,14 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
                 <span>Consultas - WhatsApp</span>
               </a>
             ) : (
-              <a
-                href={`https://wa.me/${getStoreWhatsAppPhone(currentStore)}?text=${encodeURIComponent(
-                  `Olá ${currentStore.consultantName || 'Consultora'}! Vi que a peça "${product.name}" está reservada na mala. Gostaria de entrar na fila de espera caso retorne ou verificar peças parecidas!`
-                )}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full py-3 px-4 text-sm font-semibold bg-stone-800 hover:bg-stone-900 text-white rounded-xl transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer"
+              <button
+                type="button"
+                disabled
+                className="w-full py-3 px-4 text-sm font-semibold rounded-xl bg-stone-100 text-stone-500 border border-stone-200 cursor-not-allowed flex items-center justify-center gap-2 shadow-none"
               >
-                <WhatsAppIcon className="w-4 h-4 text-white" />
-                <span>Consultar Fila de Espera no WhatsApp</span>
-              </a>
+                <WhatsAppIcon className="w-4 h-4 text-stone-400" />
+                <span>Consultas - WhatsApp (Indisponível)</span>
+              </button>
             )}
 
             {/* 2. Mala Digital / Provador em Casa 48h */}

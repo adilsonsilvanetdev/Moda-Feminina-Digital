@@ -2,7 +2,7 @@ import React from 'react';
 import { Flame, Sparkles, ShoppingBag, Clock } from 'lucide-react';
 import { Product } from '../types';
 import { WhatsAppIcon } from './WhatsAppIcon';
-import { buildProductPurchaseWhatsAppLink, getStoreWhatsAppPhone } from '../utils/whatsappHelper';
+import { buildProductPurchaseWhatsAppLink } from '../utils/whatsappHelper';
 import { useStore } from '../contexts/StoreContext';
 
 interface PromotionsSectionProps {
@@ -22,7 +22,6 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
   const { currentStore } = useStore();
   const consultantName = currentStore.consultantName || 'Consultora';
   const trialHours = currentStore.trialHours || 48;
-  const targetPhone = getStoreWhatsAppPhone(currentStore);
 
   // Filtra produtos especiais marcados como promoção ou com preço original superior
   const promoProducts = products.filter(
@@ -187,17 +186,14 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
                       <span>Consultas - WhatsApp</span>
                     </a>
                   ) : (
-                    <a
-                      href={`https://wa.me/${targetPhone}?text=${encodeURIComponent(
-                        `Olá ${consultantName}! Vi que a peça promocional "${product.name}" está reservada na mala. Gostaria de saber se há previsão de retorno ou modelos semelhantes!`
-                      )}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-full py-2.5 bg-stone-700 hover:bg-stone-800 text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
+                    <button
+                      type="button"
+                      disabled
+                      className="w-full py-2.5 rounded-xl text-xs font-semibold bg-stone-100 text-stone-500 border border-stone-200 flex items-center justify-center gap-1.5 cursor-not-allowed"
                     >
-                      <WhatsAppIcon className="w-3.5 h-3.5 text-white" />
-                      <span>Consultar no WhatsApp</span>
-                    </a>
+                      <WhatsAppIcon className="w-3.5 h-3.5 text-stone-400" />
+                      <span>Consultas - WhatsApp (Indisponível)</span>
+                    </button>
                   )}
 
                   {/* Mala Provador button */}
