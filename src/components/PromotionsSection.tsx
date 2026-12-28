@@ -1,5 +1,5 @@
 import React from 'react';
-import { Flame, Sparkles, Tag, ShoppingBag, ArrowRight, Clock } from 'lucide-react';
+import { Flame, Sparkles, ShoppingBag, Clock } from 'lucide-react';
 import { Product } from '../types';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { buildProductPurchaseWhatsAppLink, getStoreWhatsAppPhone } from '../utils/whatsappHelper';
@@ -18,12 +18,9 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
   onOpenQuickView,
   onAddToMala,
   isInMala,
-  onViewAllProducts,
 }) => {
   const { currentStore } = useStore();
-  const storeName = currentStore.name || 'Nossa Loja';
   const consultantName = currentStore.consultantName || 'Consultora';
-  const storeCity = currentStore.city || 'sua região';
   const trialHours = currentStore.trialHours || 48;
   const targetPhone = getStoreWhatsAppPhone(currentStore);
 
@@ -231,45 +228,6 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
               </div>
             );
           })}
-        </div>
-
-        {/* Bottom Banner WhatsApp CTA */}
-        <div className="mt-12 bg-white rounded-2xl p-6 border border-[#FBCFE8] shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-[#FFF1F2] border border-[#FFE4E6] flex items-center justify-center shrink-0">
-              <Tag className="w-6 h-6 text-[#E11D48]" />
-            </div>
-            <div>
-              <h4 className="font-bold text-sm sm:text-base text-[#181316]">
-                Deseja consultar uma condição especial com {consultantName}?
-              </h4>
-              <p className="text-xs text-[#5A4D54] mt-0.5">
-                Entre em contato direto no WhatsApp para combinar pagamentos em PIX ou envio personalizado para {storeCity} e região.
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center flex-wrap gap-2.5">
-            {onViewAllProducts && (
-              <button
-                type="button"
-                onClick={onViewAllProducts}
-                className="px-4 py-3 rounded-xl bg-white hover:bg-[#FAF6F7] text-[#181316] border border-[#F0D5DD] text-xs font-semibold transition-all flex items-center gap-2 shrink-0 shadow-2xs cursor-pointer whitespace-nowrap"
-                title="Acessar todas as peças e categorias da loja"
-              >
-                <span>Ver Todas as Peças</span>
-                <ArrowRight className="w-4 h-4 text-[#B84E67]" />
-              </button>
-            )}
-            <a
-              href={`https://wa.me/${targetPhone}?text=${encodeURIComponent(`Olá ${consultantName}! Gostaria de consultar as peças em promoção especial da loja ${storeName}.`)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-5 py-3 rounded-xl bg-[#E11D48] hover:bg-[#BE123C] text-white text-xs font-bold transition-all flex items-center gap-2 shrink-0 shadow-sm cursor-pointer whitespace-nowrap"
-            >
-              <span>Falar com {consultantName} sobre Promoções</span>
-              <ArrowRight className="w-4 h-4" />
-            </a>
-          </div>
         </div>
 
       </div>
