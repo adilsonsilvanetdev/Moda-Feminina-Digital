@@ -84,7 +84,7 @@ export function buildProductPurchaseWhatsAppLink(
   const text = [
     `*${storeName}*`,
     ``,
-    `Olá, *${consultantName}*! Gostaria de *comprar* a seguinte peça do catálogo:`,
+    `Olá, *${consultantName}*! Gostaria de *mais informações sobre* a seguinte peça do catálogo:`,
     ``,
     `*Produto:* ${product.name}`,
     promoLine.replace('💰 ', ''),
@@ -369,7 +369,7 @@ export function buildStoreConciergeWhatsAppLink(
   const consultantName = store?.consultantName || 'Josy';
 
   if (!order) {
-    const defaultText = `Olá ${consultantName} da ${storeName}! Gostaria de tirar dúvidas sobre produtos, compras e provador em casa.`;
+    const defaultText = `Olá ${storeName}! Gostaria de informações sobre os seus produtos`;
     return `https://wa.me/${storePhone}?text=${encodeURIComponent(defaultText)}`;
   }
   const text = `Olá ${consultantName} da ${storeName}! Gostaria de falar sobre a minha Mala N° ${order.id} agendada para ${order.scheduledDate}.`;

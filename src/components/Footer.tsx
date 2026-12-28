@@ -188,7 +188,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigateToStore, onScrollToPro
             </p>
             
             <a
-              href={`https://wa.me/${phone}?text=${encodeURIComponent(`Olá ${consultantName} da ${storeName}! Gostaria de informações sobre produtos e compras.`)}`}
+              href={`https://wa.me/${phone}?text=${encodeURIComponent(`Olá ${storeName}! Gostaria de informações sobre os seus produtos`)}`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-[#251E22] hover:bg-[#32282E] text-[#F9D6DF] hover:text-white rounded-xl border border-[#F2BAC7]/30 transition-colors w-full justify-center text-xs font-semibold"

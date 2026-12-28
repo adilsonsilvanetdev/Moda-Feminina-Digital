@@ -363,11 +363,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               href={whatsappPurchaseUrl}
               target="_blank"
               rel="noopener noreferrer"
-              title={`Comprar ${product.name} diretamente pelo WhatsApp ${getStoreWhatsAppDisplay(currentStore)}`}
+              title={`Consultas sobre ${product.name} pelo WhatsApp ${getStoreWhatsAppDisplay(currentStore)}`}
               className="w-full py-2 px-2.5 text-xs font-semibold bg-[#25D366] hover:bg-[#20ba59] text-white rounded-lg transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer group/wa"
             >
               <WhatsAppIcon className="w-3.5 h-3.5 text-white shrink-0 group-hover/wa:scale-110 transition-transform" />
-              <span>Comprar no WhatsApp</span>
+              <span>Consultas - WhatsApp</span>
             </a>
           ) : (
             <a

@@ -184,7 +184,7 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
                       className="w-full py-2.5 bg-[#0d6832] hover:bg-[#094d25] text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
                     >
                       <WhatsAppIcon className="w-3.5 h-3.5 text-white" />
-                      <span>Garantir no WhatsApp</span>
+                      <span>Consultas - WhatsApp</span>
                     </a>
                   ) : (
                     <a

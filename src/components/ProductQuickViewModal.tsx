@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, ShoppingBag, Check, Ruler, Pencil, Flame, Info, Clock, ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from 'lucide-react';
 import { Product } from '../types';
 import { WhatsAppIcon } from './WhatsAppIcon';
-import { buildProductPurchaseWhatsAppLink, getStoreWhatsAppPhone, getStoreWhatsAppDisplay } from '../utils/whatsappHelper';
+import { buildProductPurchaseWhatsAppLink, getStoreWhatsAppPhone } from '../utils/whatsappHelper';
 import { getProductGallery, getDisplayColorLabel } from '../utils/productGallery';
 import { useStore } from '../contexts/StoreContext';
 
@@ -510,7 +510,7 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
                 className="w-full py-3 px-4 text-sm font-semibold bg-[#25D366] hover:bg-[#20ba59] text-white rounded-xl transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer group/wa"
               >
                 <WhatsAppIcon className="w-4 h-4 text-white group-hover/wa:scale-110 transition-transform" />
-                <span>Comprar pelo WhatsApp · {getStoreWhatsAppDisplay(currentStore)}</span>
+                <span>Consultas - WhatsApp</span>
               </a>
             ) : (
               <a

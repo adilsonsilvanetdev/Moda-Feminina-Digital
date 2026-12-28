@@ -1533,7 +1533,7 @@ function AppContent() {
                 <div className="pt-3.5 mt-3.5 border-t border-[#DDF4E4] flex items-center justify-between text-xs text-[#2F523B]">
                   <span>Parcelamento em até 3x sem juros ou à vista</span>
                   <a
-                    href={`https://wa.me/${getStoreWhatsAppPhone(currentStore)}?text=${encodeURIComponent(`Olá ${currentStore.consultantName || 'Consultora'}! Gostaria de consultar os produtos da loja ${currentStore.name}.`)}`}
+                    href={`https://wa.me/${getStoreWhatsAppPhone(currentStore)}?text=${encodeURIComponent(`Olá ${currentStore.name}! Gostaria de informações sobre os seus produtos`)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="font-semibold text-[#0d6832] hover:underline flex items-center gap-1 cursor-pointer"

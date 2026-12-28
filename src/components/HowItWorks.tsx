@@ -136,7 +136,7 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({ onExploreCatalog }) => {
                 <span>Escolher Peças para a Mala</span>
               </button>
               <a
-                href={`https://wa.me/${targetPhone}?text=${encodeURIComponent(`Olá ${consultantName}! Gostaria de tirar uma dúvida sobre a Mala ${storeName}.`)}`}
+                href={`https://wa.me/${targetPhone}?text=${encodeURIComponent(`Olá ${storeName}! Gostaria de informações sobre os seus produtos`)}`}
                 target="_blank"
                 rel="noreferrer"
                 className="px-4 py-3 bg-white text-[#B84E67] border border-[#F0D5DD] rounded-xl text-xs font-medium hover:bg-[#FDF2F4] transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
