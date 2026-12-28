@@ -1,14 +1,15 @@
-import React, { useState } from 'react';
-import { ShoppingBag, Check, Eye, Pencil, Flame, Ruler, Clock } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { ShoppingBag, Check, Eye, Pencil, Flame, Ruler, Clock, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Product } from '../types';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { buildProductPurchaseWhatsAppLink, getStoreWhatsAppPhone, getStoreWhatsAppDisplay } from '../utils/whatsappHelper';
+import { getProductGallery } from '../utils/productGallery';
 import { useStore } from '../contexts/StoreContext';
 
 interface ProductCardProps {
   product: Product;
   isInMala: boolean;
-  onAddToMala: (product: Product, size: string) => void;
+  onAddToMala: (product: Product, size: string, selectedColor?: string) => void;
   onRemoveFromMala: (productId: string) => void;
   onOpenQuickView: (product: Product) => void;
   isMalaFull: boolean;
@@ -36,22 +37,53 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
   const { currentStore } = useStore();
   const [selectedSize, setSelectedSize] = useState<string>(defaultSize);
+  const [activeImageIndex, setActiveImageIndex] = useState<number>(0);
   const [imageLoaded, setImageLoaded] = useState(false);
   const [imageError, setImageError] = useState(false);
+
+  const gallery = getProductGallery(product);
+  const safeIndex = activeImageIndex < gallery.length ? activeImageIndex : 0;
+  const activeVariant = gallery[safeIndex] || {
+    id: 'primary',
+    color: product.color || 'Padrão',
+    colorHex: product.colorHex || '#181316',
+    image: product.image,
+    isPrimary: true,
+  };
+
+  useEffect(() => {
+    setActiveImageIndex(0);
+    setImageError(false);
+  }, [product.id]);
+
+  const handlePrevImage = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (gallery.length <= 1) return;
+    setImageError(false);
+    setActiveImageIndex((prev) => (prev - 1 + gallery.length) % gallery.length);
+  };
+
+  const handleNextImage = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (gallery.length <= 1) return;
+    setImageError(false);
+    setActiveImageIndex((prev) => (prev + 1) % gallery.length);
+  };
 
   const handleToggleMala = () => {
     if (isInMala) {
       onRemoveFromMala(product.id);
     } else {
       if (isMalaFull) return;
-      onAddToMala(product, isBagOrWallet ? 'CM' : selectedSize);
+      onAddToMala(product, isBagOrWallet ? 'CM' : selectedSize, activeVariant.color);
     }
   };
 
   const whatsappPurchaseUrl = buildProductPurchaseWhatsAppLink(
     product,
     isBagOrWallet ? (product.dimensionsCm ? `CM (${product.dimensionsCm})` : 'CM') : selectedSize,
-    currentStore
+    currentStore,
+    activeVariant.color
   );
 
   const installmentValue = (product.price / 3).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
@@ -68,8 +100,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       <div className="relative aspect-[3/4] bg-[#FAF3F5] overflow-hidden">
         {!imageError ? (
           <img
-            src={product.image}
-            alt={product.name}
+            src={activeVariant.image}
+            alt={`${product.name} - ${activeVariant.color}`}
             referrerPolicy="no-referrer"
             onClick={() => onOpenQuickView(product)}
             onLoad={() => setImageLoaded(true)}
@@ -85,6 +117,52 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           </div>
         )}
 
+        {/* Setas Avançar / Voltar quando houver mais de 1 foto/cor */}
+        {gallery.length > 1 && (
+          <>
+            <button
+              type="button"
+              onClick={handlePrevImage}
+              aria-label="Foto anterior"
+              title="Cor / foto anterior"
+              className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-[#181316] shadow-md border border-[#F0D5DD] flex items-center justify-center cursor-pointer transition-all active:scale-95"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={handleNextImage}
+              aria-label="Próxima foto"
+              title="Próxima cor / foto"
+              className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-[#181316] shadow-md border border-[#F0D5DD] flex items-center justify-center cursor-pointer transition-all active:scale-95"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+
+            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 bg-[#181316]/65 backdrop-blur-xs px-2 py-1 rounded-full">
+              {gallery.map((g, idx) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setImageError(false);
+                    setActiveImageIndex(idx);
+                  }}
+                  aria-label={`Ver cor ${g.color}`}
+                  title={g.color}
+                  className={`w-2 h-2 rounded-full transition-all cursor-pointer ${
+                    idx === safeIndex ? 'bg-white scale-125' : 'bg-white/45 hover:bg-white/80'
+                  }`}
+                />
+              ))}
+              <span className="text-[10px] font-bold text-white/95 ml-1 tabular-nums">
+                {safeIndex + 1}/{gallery.length}
+              </span>
+            </div>
+          </>
+        )}
+
         {/* Promo Highlight Badge */}
         {isPromo && (
           <div className="absolute top-3 left-3 z-10 flex flex-col gap-1">
@@ -98,7 +176,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         {/* Quick View Overlay Button */}
         <button
           onClick={() => onOpenQuickView(product)}
-          className="absolute bottom-3 left-3 right-3 py-2 bg-white/95 backdrop-blur-sm text-[#181316] text-xs font-medium rounded-lg shadow-sm opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5 hover:bg-[#FDF2F4] hover:text-[#B84E67] cursor-pointer"
+          className={`absolute ${gallery.length > 1 ? 'bottom-11' : 'bottom-3'} left-3 right-3 py-2 bg-white/95 backdrop-blur-sm text-[#181316] text-xs font-medium rounded-lg shadow-sm opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5 hover:bg-[#FDF2F4] hover:text-[#B84E67] cursor-pointer z-20`}
         >
           <Eye className="w-3.5 h-3.5 text-[#B84E67]" />
           <span>Ver Detalhes & Medidas</span>
@@ -141,18 +219,18 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       <div className="p-3 sm:p-3.5 flex-1 flex flex-col justify-between space-y-2.5">
         <div>
           {/* Category & Color */}
-          <div className="flex items-center justify-between text-xs text-[#9E6170] font-medium">
-            <div className="flex items-center gap-1.5">
-              <span>{product.category}</span>
+          <div className="flex items-center justify-between gap-2 text-xs text-[#9E6170] font-medium">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="truncate">{product.category}</span>
               <span aria-hidden="true">·</span>
-              <span>{product.color}</span>
+              <span className="truncate font-semibold">{activeVariant.color}</span>
             </div>
             {isAvailable ? (
-              <span className="text-[10px] text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 font-semibold">
+              <span className="text-[10px] text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 font-semibold shrink-0">
                 Pronta Entrega
               </span>
             ) : (
-              <span className="text-[10px] text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 font-semibold flex items-center gap-1">
+              <span className="text-[10px] text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 font-semibold flex items-center gap-1 shrink-0">
                 <Clock className="w-2.5 h-2.5 text-amber-600" />
                 Indisponível (Em Prova)
               </span>
@@ -162,6 +240,31 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           <h3 className="font-editorial text-lg font-medium text-[#181316] mt-1.5 line-clamp-1 group-hover:text-[#B84E67] transition-colors">
             {product.name}
           </h3>
+
+          {/* Opções de cores clicáveis quando houver mais de 1 foto/cor */}
+          {gallery.length > 1 && (
+            <div className="flex items-center flex-wrap gap-1.5 mt-1.5">
+              <span className="text-[10px] text-[#7A6B73] font-medium mr-0.5">Cores:</span>
+              {gallery.map((g, idx) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => {
+                    setImageError(false);
+                    setActiveImageIndex(idx);
+                  }}
+                  title={g.color}
+                  aria-label={`Selecionar cor ${g.color}`}
+                  className={`w-5 h-5 rounded-full border-2 transition-all cursor-pointer shrink-0 ${
+                    idx === safeIndex
+                      ? 'border-[#B84E67] ring-2 ring-[#F2BAC7] scale-110'
+                      : 'border-stone-300 hover:border-[#B84E67]'
+                  }`}
+                  style={{ backgroundColor: g.colorHex }}
+                />
+              ))}
+            </div>
+          )}
 
           {/* Pricing with Installments & Promo Highlight */}
           <div className={`mt-1.5 pt-1.5 border-t ${isPromo ? 'border-[#FCE4EC] bg-[#FFF5F7] p-2 rounded-lg' : 'border-[#F7E6EB]'}`}>

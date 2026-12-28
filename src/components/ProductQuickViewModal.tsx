@@ -1,15 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { X, ShoppingBag, Check, Ruler, Pencil, Flame, Info, Clock, ZoomIn, ZoomOut } from 'lucide-react';
+import { X, ShoppingBag, Check, Ruler, Pencil, Flame, Info, Clock, ZoomIn, ZoomOut, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Product } from '../types';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { buildProductPurchaseWhatsAppLink, getStoreWhatsAppPhone, getStoreWhatsAppDisplay } from '../utils/whatsappHelper';
+import { getProductGallery } from '../utils/productGallery';
 import { useStore } from '../contexts/StoreContext';
 
 interface ProductQuickViewModalProps {
   product: Product | null;
   onClose: () => void;
   isInMala: boolean;
-  onAddToMala: (product: Product, size: string) => void;
+  onAddToMala: (product: Product, size: string, selectedColor?: string) => void;
   onRemoveFromMala: (productId: string) => void;
   isMalaFull: boolean;
   onEditProduct?: (product: Product) => void;
@@ -34,7 +35,9 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
   const [lightboxZoomed, setLightboxZoomed] = useState(false);
   const [lightboxOrigin, setLightboxOrigin] = useState<{ x: number; y: number }>({ x: 50, y: 50 });
 
-  // Fechar com tecla ESC (fecha a ampliação primeiro, depois o modal)
+  const galleryLength = product ? getProductGallery(product).length : 0;
+
+  // Fechar com tecla ESC e navegar fotos com setas do teclado
   useEffect(() => {
     if (!product) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -45,11 +48,17 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
         } else {
           onClose();
         }
+      } else if (e.key === 'ArrowRight' && galleryLength > 1) {
+        setActiveImageIndex((prev) => (prev + 1) % galleryLength);
+        setLightboxZoomed(false);
+      } else if (e.key === 'ArrowLeft' && galleryLength > 1) {
+        setActiveImageIndex((prev) => (prev - 1 + galleryLength) % galleryLength);
+        setLightboxZoomed(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [product, onClose, isLightboxOpen]);
+  }, [product, onClose, isLightboxOpen, galleryLength]);
 
   // Sincroniza o tamanho selecionado e reseta zoom ao alterar o produto
   useEffect(() => {
@@ -69,10 +78,30 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
 
   if (!product) return null;
 
-  const images = product.secondaryImage
-    ? [product.image, product.secondaryImage]
-    : [product.image];
-  const activeImage = images[activeImageIndex] || product.image;
+  const gallery = getProductGallery(product);
+  const safeIndex = activeImageIndex < gallery.length ? activeImageIndex : 0;
+  const activeVariant = gallery[safeIndex] || {
+    id: 'primary',
+    color: product.color || 'Padrão',
+    colorHex: product.colorHex || '#181316',
+    image: product.image,
+    isPrimary: true,
+  };
+  const activeImage = activeVariant.image;
+
+  const goPrev = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (gallery.length <= 1) return;
+    setActiveImageIndex((prev) => (prev - 1 + gallery.length) % gallery.length);
+    setLightboxZoomed(false);
+  };
+
+  const goNext = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (gallery.length <= 1) return;
+    setActiveImageIndex((prev) => (prev + 1) % gallery.length);
+    setLightboxZoomed(false);
+  };
 
   const handleImageMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -98,7 +127,8 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
   const whatsappPurchaseUrl = buildProductPurchaseWhatsAppLink(
     product,
     isBagOrWallet ? (product.dimensionsCm ? `CM (${product.dimensionsCm})` : 'CM') : selectedSize,
-    currentStore
+    currentStore,
+    activeVariant.color
   );
 
   const installmentValue = (product.price / 3).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
@@ -174,6 +204,33 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
               className="w-full h-full object-contain transition-transform duration-150 ease-out"
             />
 
+            {/* Setas Avançar / Voltar na foto principal */}
+            {gallery.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={goPrev}
+                  aria-label="Foto anterior"
+                  title="Cor / foto anterior"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#181316] shadow-lg border border-[#F0D5DD] flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={goNext}
+                  aria-label="Próxima foto"
+                  title="Próxima cor / foto"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#181316] shadow-lg border border-[#F0D5DD] flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+                <span className="absolute bottom-3 left-3 px-2.5 py-1 rounded-full bg-[#141113]/85 text-white text-[11px] font-semibold backdrop-blur-xs tabular-nums">
+                  {safeIndex + 1} / {gallery.length} · {activeVariant.color}
+                </span>
+              </>
+            )}
+
             {/* Indicador discreto de Lupa / Ampliar */}
             <button
               type="button"
@@ -189,32 +246,42 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
             </button>
           </div>
 
-          {/* Miniaturas se houver foto secundária */}
-          {images.length > 1 && (
-            <div className="flex items-center gap-2 mt-3">
-              {images.map((imgUrl, idx) => (
+          {/* Miniaturas se houver mais de 1 foto/cor */}
+          {gallery.length > 1 && (
+            <div className="flex items-start justify-center gap-2 mt-3 overflow-x-auto max-w-full pb-1">
+              {gallery.map((g, idx) => (
                 <button
-                  key={idx}
+                  key={g.id}
                   type="button"
                   onClick={() => setActiveImageIndex(idx)}
-                  className={`w-14 h-16 rounded-lg overflow-hidden border-2 transition-all cursor-pointer bg-white ${
-                    activeImageIndex === idx
-                      ? 'border-[#B84E67] ring-2 ring-[#F2BAC7]/60 scale-105'
-                      : 'border-[#F0D5DD] opacity-75 hover:opacity-100'
-                  }`}
+                  className={`flex flex-col items-center gap-1 shrink-0 cursor-pointer group/thumb`}
+                  title={g.color}
                 >
-                  <img
-                    src={imgUrl}
-                    alt={`${product.name} - foto ${idx + 1}`}
-                    className="w-full h-full object-cover"
-                  />
+                  <div
+                    className={`w-14 h-16 rounded-lg overflow-hidden border-2 transition-all bg-white ${
+                      safeIndex === idx
+                        ? 'border-[#B84E67] ring-2 ring-[#F2BAC7]/60 scale-105'
+                        : 'border-[#F0D5DD] opacity-75 group-hover/thumb:opacity-100'
+                    }`}
+                  >
+                    <img
+                      src={g.image}
+                      alt={`${product.name} - ${g.color}`}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <span className={`text-[10px] max-w-[60px] truncate ${safeIndex === idx ? 'font-bold text-[#B84E67]' : 'text-[#7A6B73]'}`}>
+                    {g.color}
+                  </span>
                 </button>
               ))}
             </div>
           )}
 
-          <div className="text-[11px] text-[#8C7A83] font-medium text-center mt-2.5">
-            Toque na foto para ampliar · Passe o mouse para efeito lupa
+          <div className="text-[11px] text-[#8C7A83] font-medium text-center mt-2">
+            {gallery.length > 1
+              ? 'Use as setas para ver outras cores · Toque para ampliar'
+              : 'Toque na foto para ampliar · Passe o mouse para efeito lupa'}
           </div>
         </div>
 
@@ -225,7 +292,7 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
               <div className="flex items-center gap-1.5">
                 <span>{product.category}</span>
                 <span>·</span>
-                <span>{product.color}</span>
+                <span>{activeVariant.color}</span>
               </div>
               {isAvailable ? (
                 <span className="text-[10px] text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 font-semibold normal-case">
@@ -294,6 +361,36 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
                   <span className="text-[11px] text-amber-800 leading-relaxed block mt-0.5">
                     Esta peça está reservada em provador particular {currentStore.trialHours || 48}h no momento e não pode ser reservada em outra mala. Consulte {currentStore.consultantName || 'a consultora'} no WhatsApp para fila de espera ou peças similares!
                   </span>
+                </div>
+              </div>
+            )}
+
+            {/* Seletor de Cores disponíveis quando houver mais de 1 opção */}
+            {gallery.length > 1 && (
+              <div className="mt-4">
+                <div className="text-xs text-[#5A4D54] mb-2">
+                  <span className="font-semibold text-[#181316]">Cor selecionada: </span>
+                  <span className="text-[#B84E67] font-bold">{activeVariant.color}</span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {gallery.map((g, idx) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => setActiveImageIndex(idx)}
+                      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer ${
+                        safeIndex === idx
+                          ? 'border-[#B84E67] bg-[#FDF2F4] text-[#B84E67] ring-1 ring-[#B84E67]/30'
+                          : 'border-[#F0D5DD] bg-white text-[#5A4D54] hover:border-[#D87F95]'
+                      }`}
+                    >
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border border-stone-300 shrink-0"
+                        style={{ backgroundColor: g.colorHex }}
+                      />
+                      <span>{g.color}</span>
+                    </button>
+                  ))}
                 </div>
               </div>
             )}
@@ -464,7 +561,7 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
               <button
                 onClick={() => {
                   if (isMalaFull) return;
-                  onAddToMala(product, isBagOrWallet ? 'CM' : selectedSize);
+                  onAddToMala(product, isBagOrWallet ? 'CM' : selectedSize, activeVariant.color);
                   onClose();
                 }}
                 disabled={isMalaFull}
@@ -570,7 +667,7 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
           >
             <img
               src={activeImage}
-              alt={product.name}
+              alt={`${product.name} - ${activeVariant.color}`}
               referrerPolicy="no-referrer"
               style={
                 lightboxZoomed
@@ -582,31 +679,53 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
               }
               className="max-w-full max-h-[82vh] object-contain transition-transform duration-200 ease-out"
             />
+
+            {gallery.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={goPrev}
+                  aria-label="Foto anterior"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-white/90 hover:bg-white text-[#181316] shadow-xl flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                >
+                  <ChevronLeft className="w-6 h-6" />
+                </button>
+                <button
+                  type="button"
+                  onClick={goNext}
+                  aria-label="Próxima foto"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-white/90 hover:bg-white text-[#181316] shadow-xl flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                >
+                  <ChevronRight className="w-6 h-6" />
+                </button>
+              </>
+            )}
           </div>
 
           {/* Miniaturas na tela cheia se houver mais de uma foto */}
-          {images.length > 1 && (
+          {gallery.length > 1 && (
             <div
-              className="flex items-center gap-2 pt-3"
+              className="flex items-center gap-2 pt-3 overflow-x-auto max-w-full"
               onClick={(e) => e.stopPropagation()}
             >
-              {images.map((imgUrl, idx) => (
+              {gallery.map((g, idx) => (
                 <button
-                  key={idx}
+                  key={g.id}
                   type="button"
                   onClick={() => {
                     setActiveImageIndex(idx);
                     setLightboxZoomed(false);
                   }}
-                  className={`w-12 h-14 rounded-lg overflow-hidden border-2 transition-all cursor-pointer bg-white ${
-                    activeImageIndex === idx
+                  title={g.color}
+                  className={`w-12 h-14 rounded-lg overflow-hidden border-2 transition-all cursor-pointer bg-white shrink-0 ${
+                    safeIndex === idx
                       ? 'border-[#F5BAC7] scale-105'
                       : 'border-white/30 opacity-65 hover:opacity-100'
                   }`}
                 >
                   <img
-                    src={imgUrl}
-                    alt={`${product.name} - foto ${idx + 1}`}
+                    src={g.image}
+                    alt={`${product.name} - ${g.color}`}
                     className="w-full h-full object-cover"
                   />
                 </button>

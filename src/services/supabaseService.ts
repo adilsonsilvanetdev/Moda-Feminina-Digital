@@ -1,5 +1,6 @@
 import { Product, MalaOrder, SpecialDatePromotion, StoreConfig } from '../types';
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
+import { parseSecondaryImageField, serializeSecondaryImageField } from '../utils/productGallery';
 
 const DEFAULT_STORE_ID = 'jo-bolsas';
 
@@ -17,6 +18,11 @@ function isMissingStoreIdColumnError(error: any): boolean {
  * Converte um registro do banco de dados (snake_case) para a interface Product
  */
 export function mapRowToProduct(row: any): Product {
+  const parsedGallery = parseSecondaryImageField(
+    row.secondary_image,
+    row.color ? `${row.color} (2)` : 'Outra opção',
+    row.color_hex || '#181316'
+  );
   return {
     id: String(row.id),
     storeId: row.store_id ? String(row.store_id).trim() : DEFAULT_STORE_ID,
@@ -34,7 +40,8 @@ export function mapRowToProduct(row: any): Product {
     color: row.color || '',
     colorHex: row.color_hex || '#000000',
     image: row.image || '',
-    secondaryImage: row.secondary_image || undefined,
+    secondaryImage: parsedGallery.legacySecondaryImage,
+    colorVariants: parsedGallery.colorVariants.length > 0 ? parsedGallery.colorVariants : undefined,
     styleKeywords: Array.isArray(row.style_keywords) ? row.style_keywords : [],
     recommendedFor: Array.isArray(row.recommended_for) ? row.recommended_for : [],
     inStock: row.in_stock !== false,
@@ -63,7 +70,7 @@ export function mapProductToRow(product: Product, fallbackStoreId?: string): Rec
     color: product.color || '',
     color_hex: product.colorHex || '#000000',
     image: product.image,
-    secondary_image: product.secondaryImage ?? null,
+    secondary_image: serializeSecondaryImageField(product),
     style_keywords: product.styleKeywords || [],
     recommended_for: product.recommendedFor || [],
     in_stock: product.inStock !== false,

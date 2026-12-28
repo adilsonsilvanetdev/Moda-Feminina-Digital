@@ -3,6 +3,7 @@ import { X, Trash2, Calendar, ShieldCheck, ArrowRight, Sparkles, Clock } from 'l
 import { MalaItem } from '../types';
 import { MAX_MALA_ITEMS } from '../data/products';
 import { useStore } from '../contexts/StoreContext';
+import { getProductImageForColor } from '../utils/productGallery';
 
 interface MalaDrawerProps {
   isOpen: boolean;
@@ -115,7 +116,7 @@ export const MalaDrawer: React.FC<MalaDrawerProps> = ({
                 >
                   <div className="flex gap-3">
                     <img
-                      src={item.product.image}
+                      src={getProductImageForColor(item.product, item.selectedColor)}
                       alt={item.product.name}
                       referrerPolicy="no-referrer"
                       className="w-16 h-20 object-cover object-center rounded-lg bg-stone-100 shrink-0 border border-[#F0D5DD]"

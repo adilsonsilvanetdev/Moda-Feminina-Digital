@@ -305,7 +305,7 @@ function AppContent() {
   };
 
   // Add Item to Mala
-  const handleAddToMala = (product: Product, size: string) => {
+  const handleAddToMala = (product: Product, size: string, selectedColor?: string) => {
     const maxItems = currentStore.maxMalaItems || MAX_MALA_ITEMS;
     if (product.inStock === false) {
       showToast(`A peça "${product.name}" está indisponível no momento.`);
@@ -321,15 +321,21 @@ function AppContent() {
       return;
     }
 
+    const chosenColor = (selectedColor || '').trim() || product.color;
     const newItem: MalaItem = {
       product,
       selectedSize: size,
+      selectedColor: chosenColor,
       requestSecondarySize: false,
       secondarySize: getNextSize(size),
     };
 
     setMalaItems((prev) => [...prev, newItem]);
-    showToast(`"${product.name}" foi colocada na sua mala (Tam. ${size})`);
+    showToast(
+      chosenColor
+        ? `"${product.name}" (${chosenColor} · Tam. ${size}) foi colocada na sua mala`
+        : `"${product.name}" foi colocada na sua mala (Tam. ${size})`
+    );
   };
 
   // Remove Item from Mala

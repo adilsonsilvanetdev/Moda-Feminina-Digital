@@ -1,10 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { 
   X, Upload, Link as LinkIcon, Sparkles, Check, 
-  Trash2, AlertCircle, Image as ImageIcon, Flame, Ruler
+  Trash2, AlertCircle, Image as ImageIcon, Flame, Ruler, Plus
 } from 'lucide-react';
-import { Product } from '../types';
+import { Product, ProductColorVariant } from '../types';
 import { compressImageFile } from '../utils/productStorage';
+import { getExtraColorVariants } from '../utils/productGallery';
 
 interface EditProductModalProps {
   product: Product | null;
@@ -60,6 +61,14 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
   const [colorHex, setColorHex] = useState(product?.colorHex || '#181316');
   const [image, setImage] = useState(product?.image || '');
   const [secondaryImage, setSecondaryImage] = useState(product?.secondaryImage || '');
+  const [colorVariants, setColorVariants] = useState<ProductColorVariant[]>(
+    product ? getExtraColorVariants(product) : []
+  );
+  const [newVariantColor, setNewVariantColor] = useState('');
+  const [newVariantColorHex, setNewVariantColorHex] = useState('#B84E67');
+  const [newVariantUrl, setNewVariantUrl] = useState('');
+  const [isUploadingVariants, setIsUploadingVariants] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   // Sizing & Measurements
   const [measurementType, setMeasurementType] = useState<'clothing' | 'cm'>(initialIsCm ? 'cm' : 'clothing');
@@ -79,6 +88,9 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const variantFileInputRef = useRef<HTMLInputElement>(null);
+  const replaceVariantFileInputRef = useRef<HTMLInputElement>(null);
+  const [replacingVariantId, setReplacingVariantId] = useState<string | null>(null);
 
   // Sincroniza o estado do formulário sempre que o produto selecionado mudar
   useEffect(() => {
@@ -97,6 +109,7 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
       setColorHex(product.colorHex || '#181316');
       setImage(product.image || '');
       setSecondaryImage(product.secondaryImage || '');
+      setColorVariants(getExtraColorVariants(product));
       const isBagWallet = isCategoryBagOrWallet(product.category || '');
       const isCm = Boolean(product.dimensionsCm || isBagWallet || product.sizes?.includes('CM'));
       setMeasurementType(isCm ? 'cm' : 'clothing');
@@ -122,12 +135,19 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
       setColorHex('#181316');
       setImage('');
       setSecondaryImage('');
+      setColorVariants([]);
       setMeasurementType('cm');
       setSizes(['P', 'M', 'G1', 'G2', 'G3']);
       setDimensionsCm('38cm x 28cm x 14cm');
       setInStock(true);
     }
+    setNewVariantColor('');
+    setNewVariantColorHex('#B84E67');
+    setNewVariantUrl('');
+    setFormError(null);
+    setUploadError(null);
     setIsConfirmingDelete(false);
+    setReplacingVariantId(null);
   }, [product, isOpen]);
 
   if (!isOpen) return null;
@@ -171,6 +191,115 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
     }
   };
 
+  // Upload de múltiplas fotos extras / cores de uma vez
+  const handleVariantFilesChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    const validFiles = files.filter((f) => f.type.startsWith('image/'));
+    if (validFiles.length === 0) {
+      setUploadError('Selecione arquivos de imagem válidos (JPG, PNG, WEBP).');
+      return;
+    }
+
+    try {
+      setIsUploadingVariants(true);
+      setUploadError(null);
+      const added: ProductColorVariant[] = [];
+
+      for (let i = 0; i < validFiles.length; i++) {
+        const dataUrl = await compressImageFile(validFiles[i], 960, 1200, 0.78);
+        const label =
+          i === 0 && newVariantColor.trim()
+            ? newVariantColor.trim()
+            : `Opção ${colorVariants.length + i + 2}`;
+        added.push({
+          id: `var-${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${i}`,
+          color: label,
+          colorHex: newVariantColorHex || '#B84E67',
+          image: dataUrl,
+        });
+      }
+
+      setColorVariants((prev) => [...prev, ...added]);
+      setNewVariantColor('');
+    } catch (err) {
+      console.error(err);
+      setUploadError('Erro ao processar uma ou mais fotos extras. Tente novamente.');
+    } finally {
+      setIsUploadingVariants(false);
+      if (variantFileInputRef.current) {
+        variantFileInputRef.current.value = '';
+      }
+    }
+  };
+
+  // Trocar foto de uma variação já adicionada
+  const handleReplaceVariantFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !replacingVariantId) return;
+
+    if (!file.type.startsWith('image/')) {
+      setUploadError('Por favor selecione um arquivo de imagem válido (JPG, PNG, WEBP).');
+      return;
+    }
+
+    try {
+      setIsUploadingVariants(true);
+      setUploadError(null);
+      const dataUrl = await compressImageFile(file, 960, 1200, 0.78);
+      setColorVariants((prev) =>
+        prev.map((v) => (v.id === replacingVariantId ? { ...v, image: dataUrl } : v))
+      );
+    } catch (err) {
+      console.error(err);
+      setUploadError('Erro ao substituir foto da cor.');
+    } finally {
+      setIsUploadingVariants(false);
+      setReplacingVariantId(null);
+      if (replaceVariantFileInputRef.current) {
+        replaceVariantFileInputRef.current.value = '';
+      }
+    }
+  };
+
+  // Adicionar variação extra via link/URL
+  const handleAddVariantByUrl = () => {
+    const cleanUrl = newVariantUrl.trim();
+    if (!cleanUrl) {
+      setUploadError('Cole um link de imagem válido antes de adicionar a opção de cor.');
+      return;
+    }
+    setUploadError(null);
+    setColorVariants((prev) => [
+      ...prev,
+      {
+        id: `var-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        color: newVariantColor.trim() || `Opção ${prev.length + 2}`,
+        colorHex: newVariantColorHex || '#B84E67',
+        image: cleanUrl,
+      },
+    ]);
+    setNewVariantUrl('');
+    setNewVariantColor('');
+  };
+
+  const handleUpdateVariantField = (
+    variantId: string | undefined,
+    field: 'color' | 'colorHex' | 'image',
+    value: string
+  ) => {
+    if (!variantId) return;
+    setColorVariants((prev) =>
+      prev.map((v) => (v.id === variantId ? { ...v, [field]: value } : v))
+    );
+  };
+
+  const handleRemoveVariant = (variantId: string | undefined) => {
+    if (!variantId) return;
+    setColorVariants((prev) => prev.filter((v) => v.id !== variantId));
+  };
+
   // Toggle size chips for clothing
   const toggleSize = (sz: string) => {
     if (sizes.includes(sz)) {
@@ -184,13 +313,16 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
   // Handle Save
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
 
     if (!name.trim()) {
-      alert('Por favor, informe o nome do produto.');
+      setFormError('Por favor, informe o nome do produto na aba "3. Medidas & Detalhes".');
+      setActiveTab('info');
       return;
     }
     if (!image.trim()) {
-      alert('Por favor, adicione uma foto para o produto (via upload ou link).');
+      setFormError('Por favor, adicione a foto principal do produto (via upload ou link).');
+      setActiveTab('photo');
       return;
     }
 
@@ -210,6 +342,15 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
       finalDimensionsCm = undefined;
     }
 
+    const cleanVariants: ProductColorVariant[] = colorVariants
+      .filter((v) => v.image && v.image.trim().length > 0)
+      .map((v, idx) => ({
+        id: v.id || `var-${idx + 1}`,
+        color: v.color.trim() || `Opção ${idx + 2}`,
+        colorHex: v.colorHex?.trim() || '#181316',
+        image: v.image.trim(),
+      }));
+
     const updatedProduct: Product = {
       id: product?.id || `prod-custom-${Date.now()}`,
       name: name.trim(),
@@ -226,7 +367,8 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
       color: color.trim() || 'Padrão',
       colorHex: colorHex.trim() || '#181316',
       image: image.trim(),
-      secondaryImage: secondaryImage.trim() || undefined,
+      secondaryImage: cleanVariants[0]?.image || (secondaryImage.trim() && !secondaryImage.trim().startsWith('JB_GALLERY_V1:') ? secondaryImage.trim() : undefined),
+      colorVariants: cleanVariants.length > 0 ? cleanVariants : undefined,
       styleKeywords: product?.styleKeywords || ['Sofisticada', 'Casual Elegante'],
       recommendedFor: product?.recommendedFor || ['Trabalho & Reuniões', 'Dia a Dia Prático & Chic'],
       inStock: inStock,
@@ -282,7 +424,7 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
             }`}
           >
             <ImageIcon className="w-4 h-4" />
-            <span>1. Foto do Produto</span>
+            <span>1. Fotos & Cores ({(image ? 1 : 0) + colorVariants.length})</span>
           </button>
 
           <button
@@ -314,10 +456,17 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
-          
-          {/* TAB 1: FOTO DO PRODUTO */}
+          {formError && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{formError}</span>
+            </div>
+          )}
+
+          {/* TAB 1: FOTOS & CORES DO PRODUTO */}
           {activeTab === 'photo' && (
             <div className="space-y-6">
+              {/* Foto Principal */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
                 {/* Photo Preview Box */}
                 <div className="flex flex-col items-center">
@@ -329,6 +478,9 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
                           alt="Prévia do produto"
                           className="w-full h-full object-cover object-top"
                         />
+                        <span className="absolute top-2.5 left-2.5 bg-[#181316]/85 text-[#F5BAC7] text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full">
+                          Foto Principal
+                        </span>
                         <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center p-4">
                           <button
                             type="button"
@@ -349,20 +501,20 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
                   </div>
                   {image && (
                     <span className="text-[11px] text-green-700 font-medium mt-2 flex items-center gap-1">
-                      <Check className="w-3.5 h-3.5" /> Foto pronta para exibição
+                      <Check className="w-3.5 h-3.5" /> Foto principal pronta para exibição
                     </span>
                   )}
                 </div>
 
                 {/* Upload & Link Options */}
-                <div className="space-y-5">
+                <div className="space-y-4">
                   <div className="bg-[#FAF6F7] p-4 rounded-xl border border-[#F2DEE4]">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-[#B84E67] mb-2 flex items-center gap-1.5">
                       <Upload className="w-4 h-4" />
-                      Opção A: Carregar Foto do Computador ou Celular
+                      Foto Principal: Carregar do Aparelho
                     </h3>
                     <p className="text-xs text-stone-600 mb-3">
-                      Selecione uma foto da sua galeria ou câmera. O sistema otimiza e comprime a foto automaticamente.
+                      Selecione a foto de capa da sua galeria ou câmera. O sistema otimiza automaticamente.
                     </p>
 
                     <input
@@ -383,7 +535,7 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
                       }`}
                     >
                       <Upload className="w-4 h-4" />
-                      <span>{isUploading ? 'Processando imagem...' : 'Escolher Foto do Aparelho'}</span>
+                      <span>{isUploading ? 'Processando imagem...' : 'Escolher Foto Principal'}</span>
                     </label>
 
                     {uploadError && (
@@ -396,7 +548,7 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
                   <div className="bg-stone-50 p-4 rounded-xl border border-stone-200">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-stone-700 mb-2 flex items-center gap-1.5">
                       <LinkIcon className="w-4 h-4" />
-                      Opção B: Ou Cole um Link / URL de Imagem
+                      Ou Cole o Link / URL da Foto Principal
                     </h3>
                     <input
                       type="url"
@@ -406,6 +558,191 @@ export const EditProductModal: React.FC<EditProductModalProps> = ({
                       className="w-full text-xs px-3 py-2 bg-white border border-stone-300 rounded-lg focus:outline-none focus:border-[#B84E67]"
                     />
                   </div>
+
+                  {/* Nome e tom da cor principal sincronizados com a Aba 3 */}
+                  <div className="bg-white p-4 rounded-xl border border-[#F0D5DD]">
+                    <label className="block text-xs font-bold text-[#181316] mb-1.5">
+                      Cor da Foto Principal
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        value={colorHex}
+                        onChange={(e) => setColorHex(e.target.value)}
+                        className="w-9 h-9 p-0.5 rounded-lg border border-stone-300 cursor-pointer shrink-0"
+                        title="Escolher tom da cor principal"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Ex: Preto Noir, Caramelo, Rose"
+                        value={color}
+                        onChange={(e) => setColor(e.target.value)}
+                        className="flex-1 text-xs px-3 py-2 bg-white border border-stone-300 rounded-lg focus:outline-none focus:border-[#B84E67]"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Outras Cores / Fotos do Mesmo Produto */}
+              <div className="pt-5 border-t border-[#F2DEE4] space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-[#181316] flex items-center gap-2">
+                      <Plus className="w-4 h-4 text-[#B84E67]" />
+                      <span>Outras Cores / Fotos deste Produto</span>
+                    </h3>
+                    <p className="text-xs text-stone-600 mt-0.5">
+                      Adicione mais fotos ou opções de cor para o cliente clicar em avançar e voltar na vitrine e nos detalhes.
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-bold text-[#B84E67] bg-[#FDF2F4] border border-[#F2DEE4] px-2.5 py-1 rounded-full self-start sm:self-auto shrink-0">
+                    {colorVariants.length} {colorVariants.length === 1 ? 'foto extra' : 'fotos extras'}
+                  </span>
+                </div>
+
+                {/* Hidden input para substituir foto de uma variação específica */}
+                <input
+                  ref={replaceVariantFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleReplaceVariantFileChange}
+                  className="hidden"
+                />
+
+                {/* Grid das variações já adicionadas */}
+                {colorVariants.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {colorVariants.map((variant, idx) => (
+                      <div
+                        key={variant.id || idx}
+                        className="p-3 rounded-xl bg-white border border-[#F0D5DD] flex gap-3 items-start shadow-2xs"
+                      >
+                        <div className="relative w-20 h-24 rounded-lg overflow-hidden bg-stone-100 border border-stone-200 shrink-0">
+                          <img
+                            src={variant.image}
+                            alt={variant.color}
+                            className="w-full h-full object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReplacingVariantId(variant.id || null);
+                              replaceVariantFileInputRef.current?.click();
+                            }}
+                            className="absolute inset-x-0 bottom-0 bg-black/65 hover:bg-black/80 text-white text-[10px] font-semibold py-1 text-center cursor-pointer"
+                          >
+                            Trocar
+                          </button>
+                        </div>
+
+                        <div className="flex-1 min-w-0 space-y-2">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#B84E67]">
+                              Foto {idx + 2}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveVariant(variant.id)}
+                              className="text-stone-400 hover:text-red-600 p-0.5 rounded cursor-pointer"
+                              title="Remover esta cor/foto"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="color"
+                              value={variant.colorHex || '#B84E67'}
+                              onChange={(e) =>
+                                handleUpdateVariantField(variant.id, 'colorHex', e.target.value)
+                              }
+                              className="w-7 h-7 p-0.5 rounded border border-stone-300 cursor-pointer shrink-0"
+                              title="Tom da cor"
+                            />
+                            <input
+                              type="text"
+                              value={variant.color}
+                              onChange={(e) =>
+                                handleUpdateVariantField(variant.id, 'color', e.target.value)
+                              }
+                              placeholder="Nome da cor"
+                              className="w-full text-xs px-2 py-1.5 bg-white border border-stone-300 rounded-md focus:outline-none focus:border-[#B84E67]"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Caixa para adicionar nova cor/foto */}
+                <div className="p-4 rounded-xl bg-[#FAF6F7] border border-dashed border-[#D87F95] space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+                    <div className="sm:col-span-5 flex items-center gap-2">
+                      <input
+                        type="color"
+                        value={newVariantColorHex}
+                        onChange={(e) => setNewVariantColorHex(e.target.value)}
+                        className="w-9 h-9 p-0.5 rounded-lg border border-stone-300 cursor-pointer shrink-0 bg-white"
+                        title="Escolher tom da nova cor"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Nome da cor (ex: Vermelho, Bege...)"
+                        value={newVariantColor}
+                        onChange={(e) => setNewVariantColor(e.target.value)}
+                        className="w-full text-xs px-3 py-2 bg-white border border-stone-300 rounded-lg focus:outline-none focus:border-[#B84E67]"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-4">
+                      <input
+                        ref={variantFileInputRef}
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        onChange={handleVariantFilesChange}
+                        className="hidden"
+                        id="product-variant-photos-upload"
+                      />
+                      <label
+                        htmlFor="product-variant-photos-upload"
+                        className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold cursor-pointer transition-all ${
+                          isUploadingVariants
+                            ? 'bg-stone-200 text-stone-500 cursor-wait'
+                            : 'bg-[#181316] hover:bg-[#2A2025] text-[#FAF6F7]'
+                        }`}
+                      >
+                        <Upload className="w-3.5 h-3.5 text-[#F5BAC7]" />
+                        <span>
+                          {isUploadingVariants ? 'Enviando...' : 'Adicionar Foto(s) do Aparelho'}
+                        </span>
+                      </label>
+                    </div>
+
+                    <div className="sm:col-span-3 flex items-center gap-1.5">
+                      <input
+                        type="url"
+                        placeholder="Ou cole URL..."
+                        value={newVariantUrl}
+                        onChange={(e) => setNewVariantUrl(e.target.value)}
+                        className="w-full text-xs px-2.5 py-2 bg-white border border-stone-300 rounded-lg focus:outline-none focus:border-[#B84E67]"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddVariantByUrl}
+                        className="px-2.5 py-2 rounded-lg bg-[#B84E67] hover:bg-[#9E3E54] text-white text-xs font-bold shrink-0 cursor-pointer"
+                        title="Adicionar foto por link"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-stone-500">
+                    Você pode selecionar várias fotos de uma vez pelo celular ou computador e editar o nome de cada cor logo acima.
+                  </p>
                 </div>
               </div>
             </div>

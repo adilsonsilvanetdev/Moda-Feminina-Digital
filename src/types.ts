@@ -28,6 +28,13 @@ export interface StoreConfig {
 
 export type PanelAuthRole = 'none' | 'store_owner' | 'super_admin';
 
+export interface ProductColorVariant {
+  id?: string;
+  color: string;
+  colorHex?: string;
+  image: string;
+}
+
 export interface Product {
   id: string;
   storeId?: string; // Identificador da loja proprietária do produto (opcional para retrocompatibilidade)
@@ -46,6 +53,7 @@ export interface Product {
   colorHex: string;
   image: string;
   secondaryImage?: string;
+  colorVariants?: ProductColorVariant[]; // Opções extras de cores/fotos do mesmo produto
   styleKeywords: string[];
   recommendedFor: string[];
   inStock: boolean;

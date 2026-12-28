@@ -57,7 +57,8 @@ export function getStoreWhatsAppDisplay(store?: Partial<StoreConfig>): string {
 export function buildProductPurchaseWhatsAppLink(
   product: Product, 
   selectedSize?: string,
-  store?: Partial<StoreConfig>
+  store?: Partial<StoreConfig>,
+  selectedColor?: string
 ): string {
   const storeName = (store?.name || 'JÔ BOLSAS GLAMOUR').toUpperCase();
   const consultantName = store?.consultantName || 'Josy';
@@ -73,6 +74,7 @@ export function buildProductPurchaseWhatsAppLink(
     ? `Medidas em CM (${product.dimensionsCm || selectedSize || 'CM'})`
     : `Tam. ${selectedSize || product.sizes[0] || 'M'}`;
 
+  const colorText = (selectedColor || '').trim() || product.color;
   const priceFormatted = product.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
   const isPromo = product.isPromotion || (product.originalPrice && product.originalPrice > product.price);
   const promoLine = isPromo && product.originalPrice
@@ -87,7 +89,7 @@ export function buildProductPurchaseWhatsAppLink(
     `*Produto:* ${product.name}`,
     promoLine.replace('💰 ', ''),
     `*Tamanho / Medida:* ${sizeText}`,
-    `*Cor:* ${product.color}`,
+    `*Cor:* ${colorText}`,
     `*Tecido/Material:* ${product.fabric}`,
     `*Referência:* #${product.id}`,
     ``,

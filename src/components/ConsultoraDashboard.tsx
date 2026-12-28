@@ -21,6 +21,7 @@ import { StoreSectionImagesModal } from './StoreSectionImagesModal';
 import { getStoredSpecialPromotion } from '../utils/specialDatesStorage';
 import { isSupabaseConfigured } from '../services/supabaseClient';
 import { useStore } from '../contexts/StoreContext';
+import { getProductGallery, getProductImageForColor } from '../utils/productGallery';
 
 interface ConsultoraDashboardProps {
   orders: MalaOrder[];
@@ -1036,7 +1037,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                             className="p-3 bg-white rounded-xl border border-[#F0D5DD] flex items-start gap-3 shadow-2xs"
                           >
                             <img
-                              src={item.product.image}
+                              src={getProductImageForColor(item.product, item.selectedColor)}
                               alt={item.product.name}
                               className="w-12 h-14 object-cover rounded-lg bg-stone-100 shrink-0"
                             />
@@ -1813,6 +1814,18 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                       <div className="absolute bottom-2.5 left-2.5 bg-white/90 backdrop-blur-xs text-[#B84E67] text-[10px] font-bold px-2 py-0.5 rounded-md shadow-xs border border-[#F2DEE4]">
                         {prod.category}
                       </div>
+
+                      {/* Multi-color / photo count badge */}
+                      {(() => {
+                        const galleryCount = getProductGallery(prod).length;
+                        if (galleryCount <= 1) return null;
+                        return (
+                          <div className="absolute bottom-2.5 right-2.5 bg-[#181316]/85 backdrop-blur-xs text-white text-[10px] font-semibold px-2 py-0.5 rounded-md shadow-xs flex items-center gap-1">
+                            <ImageIcon className="w-3 h-3 text-[#F5BAC7]" />
+                            <span>{galleryCount} fotos</span>
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     {/* Content */}
@@ -2485,7 +2498,7 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                               }`}
                             >
                               <img
-                                src={item.product.image}
+                                src={getProductImageForColor(item.product, item.selectedColor)}
                                 alt={item.product.name}
                                 className="w-14 h-18 object-cover rounded-lg bg-stone-200 shrink-0"
                               />
