@@ -337,7 +337,7 @@ export function getStylistOrderPlainText(
     itemsList || 'Nenhum item selecionado.',
     ``,
     `*Total Consignado:* R$ ${totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
-    `*Lembrete:* Você tem ${trialHours} horas para provar com seus sapatos e espelho com total calma. Você só paga o que amar!`,
+    `*Lembrete:* Você tem ${trialHours} horas para provar sem pressa e com todo conforto de seu lar. Você só paga o que amar!`,
     ``,
     `Me confirme se está tudo certinho por aqui!`,
   ].join('\n');
