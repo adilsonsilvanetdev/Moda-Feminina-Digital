@@ -186,17 +186,12 @@ function AppContent() {
     return localStorage.getItem('jb_master_admin_pin') || 'adm2026';
   });
   const [authState, setAuthState] = useState<{ role: PanelAuthRole; storeId: string | null }>(() => {
-    const savedRole = sessionStorage.getItem('jb_auth_role') as PanelAuthRole | null;
-    const savedStoreId = sessionStorage.getItem('jb_auth_store_id');
-    const urlParams =
-      typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-    const hasExplicitStoreParam = Boolean(urlParams?.get('loja') || urlParams?.get('store'));
-
-    if (savedRole === 'super_admin' && !hasExplicitStoreParam) {
-      return { role: 'super_admin', storeId: null };
-    }
-    if (savedRole === 'store_owner' && savedStoreId) {
-      return { role: 'store_owner', storeId: savedStoreId };
+    try {
+      sessionStorage.removeItem('jb_auth_role');
+      sessionStorage.removeItem('jb_auth_store_id');
+      sessionStorage.removeItem('jb_seller_auth');
+    } catch {
+      // ignora erro de acesso ao sessionStorage
     }
     return { role: 'none', storeId: null };
   });
@@ -240,27 +235,31 @@ function AppContent() {
   // Pedidos reais da Mala Digital (isolados por loja)
   const [orders, setOrders] = useState<MalaOrder[]>(() => loadStoredOrders(activeStoreId));
 
-  // Handle Opening Seller Area (Protected by Password/PIN)
+  // Handle Opening Seller Area (Sempre exige senha/PIN ao entrar no painel)
   const handleOpenSellerArea = () => {
-    if (isSellerAuthenticated) {
-      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-      document.documentElement.scrollTop = 0;
-      document.body.scrollTop = 0;
-      setActiveView('dashboard');
-    } else {
-      setIsAuthModalOpen(true);
+    setAuthState({ role: 'none', storeId: null });
+    try {
+      sessionStorage.removeItem('jb_auth_role');
+      sessionStorage.removeItem('jb_auth_store_id');
+      sessionStorage.removeItem('jb_seller_auth');
+    } catch {
+      // ignora erro de acesso ao sessionStorage
     }
+    setIsAuthModalOpen(true);
   };
 
   const handleSellerAuthenticated = (role: 'store_owner' | 'super_admin') => {
     if (role === 'super_admin') {
       setAuthState({ role: 'super_admin', storeId: null });
-      sessionStorage.setItem('jb_auth_role', 'super_admin');
-      sessionStorage.removeItem('jb_auth_store_id');
     } else {
       setAuthState({ role: 'store_owner', storeId: currentStore.id });
-      sessionStorage.setItem('jb_auth_role', 'store_owner');
-      sessionStorage.setItem('jb_auth_store_id', currentStore.id);
+    }
+    try {
+      sessionStorage.removeItem('jb_auth_role');
+      sessionStorage.removeItem('jb_auth_store_id');
+      sessionStorage.removeItem('jb_seller_auth');
+    } catch {
+      // ignora erro de acesso ao sessionStorage
     }
     setIsAuthModalOpen(false);
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
@@ -269,27 +268,40 @@ function AppContent() {
     setActiveView('dashboard');
   };
 
-  // Se o usuário mudar para outra loja na URL sem estar autenticado nela, bloqueia o painel
+  // Se o usuário mudar para outra loja sem estar autenticado nela, bloqueia o painel
   useEffect(() => {
     if (activeView === 'dashboard' && !isSellerAuthenticated) {
       setActiveView('store');
     }
   }, [activeView, isSellerAuthenticated]);
 
-  // Ao alternar para a área da vendedora, garante que a página esteja no topo absoluto
+  // Ao sair do painel ou ao estar na loja, garante encerramento total da sessão do painel
   useEffect(() => {
     if (activeView === 'dashboard') {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
       document.documentElement.scrollTop = 0;
       document.body.scrollTop = 0;
+    } else if (authState.role !== 'none') {
+      setAuthState({ role: 'none', storeId: null });
+      try {
+        sessionStorage.removeItem('jb_auth_role');
+        sessionStorage.removeItem('jb_auth_store_id');
+        sessionStorage.removeItem('jb_seller_auth');
+      } catch {
+        // ignora erro de acesso ao sessionStorage
+      }
     }
-  }, [activeView]);
+  }, [activeView, authState.role]);
 
   const handleLogoutSeller = () => {
     setAuthState({ role: 'none', storeId: null });
-    sessionStorage.removeItem('jb_auth_role');
-    sessionStorage.removeItem('jb_auth_store_id');
-    sessionStorage.removeItem('jb_seller_auth');
+    try {
+      sessionStorage.removeItem('jb_auth_role');
+      sessionStorage.removeItem('jb_auth_store_id');
+      sessionStorage.removeItem('jb_seller_auth');
+    } catch {
+      // ignora erro de acesso ao sessionStorage
+    }
     setActiveView('store');
   };
 
