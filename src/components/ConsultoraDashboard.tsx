@@ -272,6 +272,12 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
     if (existsIndex >= 0) {
       setSelectedItems((prev) => prev.filter((it) => it.product.id !== product.id));
     } else {
+      if (soldProductIds.has(String(product.id).trim())) {
+        onShowToast?.(
+          `"${product.name}" já foi vendida e não pode ser escolhida.`
+        );
+        return;
+      }
       if (product.inStock === false) {
         onShowToast?.(
           `"${product.name}" está indisponível (reservada) e não pode ser escolhida.`
@@ -668,6 +674,20 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
           set.add(String(it.product.id).trim());
         }
       });
+    });
+    return set;
+  }, [orders]);
+
+  const soldProductIds = useMemo(() => {
+    const set = new Set<string>();
+    orders.forEach((o) => {
+      if (o.status === 'concluida') {
+        o.items?.forEach((it) => {
+          if (it?.product?.id && it.resolution !== 'devolvida') {
+            set.add(String(it.product.id).trim());
+          }
+        });
+      }
     });
     return set;
   }, [orders]);
@@ -1149,7 +1169,8 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                   {filteredProducts.map((prod) => {
                     const selectedItem = selectedItems.find((it) => it.product.id === prod.id);
                     const isSelected = Boolean(selectedItem);
-                    const isUnavailable = prod.inStock === false && !isSelected;
+                    const isSold = soldProductIds.has(String(prod.id).trim());
+                    const isUnavailable = (prod.inStock === false || isSold) && !isSelected;
                     const isBagOrAcc = isBagOrAccessoryProduct(prod);
                     const sizeOptions = getSizeOptionsForProduct(prod);
                     const rawSize = selectedItem
@@ -1184,10 +1205,17 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                                 {prod.category}
                               </span>
                               {isUnavailable && (
-                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-100 border border-amber-300 text-amber-900 text-[9px] font-bold shrink-0">
-                                  <Clock className="w-2.5 h-2.5 text-amber-700" />
-                                  <span>Indisponível</span>
-                                </span>
+                                isSold ? (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-100 border border-rose-300 text-rose-900 text-[9px] font-bold shrink-0">
+                                    <Check className="w-2.5 h-2.5 text-rose-700" />
+                                    <span>Vendido</span>
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-100 border border-amber-300 text-amber-900 text-[9px] font-bold shrink-0">
+                                    <Clock className="w-2.5 h-2.5 text-amber-700" />
+                                    <span>Indisponível</span>
+                                  </span>
+                                )
                               )}
                             </div>
                             <h3 className="text-xs font-semibold text-[#181316] line-clamp-2 mt-0.5">
@@ -1200,8 +1228,10 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
                               R$ {prod.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                             </div>
                             {isUnavailable && (
-                              <div className="text-[10px] text-amber-800 font-medium mt-1">
-                                Peça reservada — não pode ser escolhida para outra mala.
+                              <div className={`text-[10px] font-medium mt-1 ${isSold ? 'text-rose-800' : 'text-amber-800'}`}>
+                                {isSold
+                                  ? 'Peça vendida — indisponível para outra mala.'
+                                  : 'Peça reservada — não pode ser escolhida para outra mala.'}
                               </div>
                             )}
                           </div>
@@ -1781,33 +1811,50 @@ export const ConsultoraDashboard: React.FC<ConsultoraDashboardProps> = ({
 
                       {/* Stock badge / Quick Toggle */}
                       <div className="absolute top-2.5 right-2.5">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            const newInStock = prod.inStock === false;
-                            onUpdateProduct?.({ ...prod, inStock: newInStock });
-                            onShowToast?.(`"${prod.name}" marcado como ${newInStock ? 'Disponível no Estoque' : 'Reservado / Indisponível'}!`);
-                          }}
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-md shadow-xs flex items-center gap-1 cursor-pointer transition-all hover:scale-105 ${
-                            prod.inStock !== false
-                              ? 'bg-emerald-600/90 hover:bg-emerald-700 text-white'
-                              : 'bg-amber-600/90 hover:bg-amber-700 text-white'
-                          }`}
-                          title="Clique para alternar disponibilidade (Disponível / Reservado)"
-                        >
-                          {prod.inStock !== false ? (
-                            <>
-                              <Check className="w-3 h-3 text-white" />
-                              <span>Ativo</span>
-                            </>
-                          ) : (
-                            <>
-                              <Clock className="w-3 h-3 text-white" />
-                              <span>Reservado</span>
-                            </>
-                          )}
-                        </button>
+                        {(() => {
+                          const isSoldProd = soldProductIds.has(String(prod.id).trim());
+                          const isOutOfStock = prod.inStock === false || isSoldProd;
+                          return (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const newInStock = prod.inStock === false;
+                                onUpdateProduct?.({ ...prod, inStock: newInStock });
+                                onShowToast?.(`"${prod.name}" marcado como ${newInStock ? 'Disponível no Estoque' : 'Reservado / Indisponível'}!`);
+                              }}
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-md shadow-xs flex items-center gap-1 cursor-pointer transition-all hover:scale-105 ${
+                                !isOutOfStock
+                                  ? 'bg-emerald-600/90 hover:bg-emerald-700 text-white'
+                                  : isSoldProd
+                                  ? 'bg-rose-700/95 hover:bg-rose-800 text-white'
+                                  : 'bg-amber-600/90 hover:bg-amber-700 text-white'
+                              }`}
+                              title={
+                                isSoldProd
+                                  ? 'Peça vendida (pode excluir no ícone da lixeira ao lado ou clicar para alternar estoque)'
+                                  : 'Clique para alternar disponibilidade (Disponível / Reservado)'
+                              }
+                            >
+                              {!isOutOfStock ? (
+                                <>
+                                  <Check className="w-3 h-3 text-white" />
+                                  <span>Ativo</span>
+                                </>
+                              ) : isSoldProd ? (
+                                <>
+                                  <Check className="w-3 h-3 text-rose-100" />
+                                  <span>Vendido</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Clock className="w-3 h-3 text-white" />
+                                  <span>Reservado</span>
+                                </>
+                              )}
+                            </button>
+                          );
+                        })()}
                       </div>
 
                       {/* Category tag */}

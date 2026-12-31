@@ -13,6 +13,7 @@ interface ProductQuickViewModalProps {
   onAddToMala: (product: Product, size: string, selectedColor?: string) => void;
   onRemoveFromMala: (productId: string) => void;
   isMalaFull: boolean;
+  isSold?: boolean;
   onEditProduct?: (product: Product) => void;
 }
 
@@ -23,6 +24,7 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
   onAddToMala,
   onRemoveFromMala,
   isMalaFull,
+  isSold = false,
   onEditProduct,
 }) => {
   const { currentStore } = useStore();
@@ -124,7 +126,7 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
 
   const installmentValue = (product.price / 3).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
   const isPromo = product.isPromotion || (product.originalPrice && product.originalPrice > product.price);
-  const isAvailable = product.inStock !== false;
+  const isAvailable = product.inStock !== false && !isSold;
 
   return (
     <div
@@ -155,9 +157,24 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
               Ref: #{product.id}
             </span>
             {!isAvailable && (
-              <span className="bg-amber-950/90 text-amber-200 text-[11px] font-bold px-2.5 py-1 rounded-md shadow-sm border border-amber-400/50 flex items-center gap-1 backdrop-blur-xs">
-                <Clock className="w-3.5 h-3.5 text-amber-400" />
-                <span>Reservada na Mala</span>
+              <span
+                className={`text-[11px] font-bold px-2.5 py-1 rounded-md shadow-sm border flex items-center gap-1 backdrop-blur-xs ${
+                  isSold
+                    ? 'bg-rose-900/95 text-white border-rose-400/60'
+                    : 'bg-amber-950/90 text-amber-200 border-amber-400/50'
+                }`}
+              >
+                {isSold ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-rose-200" />
+                    <span>Vendido</span>
+                  </>
+                ) : (
+                  <>
+                    <Clock className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Reservada na Mala</span>
+                  </>
+                )}
               </span>
             )}
             {isPromo && (
@@ -283,6 +300,11 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
                 <span className="text-[10px] text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 font-semibold normal-case">
                   Pronta Entrega
                 </span>
+              ) : isSold ? (
+                <span className="text-[10px] text-rose-800 bg-rose-50 px-2 py-0.5 rounded border border-rose-200 font-bold normal-case flex items-center gap-1">
+                  <Check className="w-2.5 h-2.5 text-rose-600" />
+                  Vendido
+                </span>
               ) : (
                 <span className="text-[10px] text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 font-semibold normal-case flex items-center gap-1">
                   <Clock className="w-2.5 h-2.5 text-amber-600" />
@@ -339,15 +361,27 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
             </div>
 
             {!isAvailable && (
-              <div className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-950 flex items-start gap-2.5">
-                <Clock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-bold block text-amber-900">Peça Reservada na Mala de Outra Cliente</span>
-                  <span className="text-[11px] text-amber-800 leading-relaxed block mt-0.5">
-                    Esta peça está reservada em provador particular {currentStore.trialHours || 48}h no momento e não pode ser reservada em outra mala. Consulte {currentStore.consultantName || 'a consultora'} no WhatsApp para fila de espera ou peças similares!
-                  </span>
+              isSold ? (
+                <div className="mt-3 p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-950 flex items-start gap-2.5">
+                  <Check className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold block text-rose-900">Peça Vendida</span>
+                    <span className="text-[11px] text-rose-800 leading-relaxed block mt-0.5">
+                      Esta peça já foi vendida e está indisponível para consulta ou reserva na mala.
+                    </span>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-950 flex items-start gap-2.5">
+                  <Clock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold block text-amber-900">Peça Reservada na Mala de Outra Cliente</span>
+                    <span className="text-[11px] text-amber-800 leading-relaxed block mt-0.5">
+                      Esta peça está reservada em provador particular {currentStore.trialHours || 48}h no momento e não pode ser reservada em outra mala. Consulte {currentStore.consultantName || 'a consultora'} no WhatsApp para fila de espera ou peças similares!
+                    </span>
+                  </div>
+                </div>
+              )
             )}
 
             {/* Seletor de Cores disponíveis quando houver mais de 1 opção */}
@@ -528,10 +562,23 @@ export const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({
               <button
                 type="button"
                 disabled
-                className="w-full py-3 text-sm font-semibold rounded-xl bg-stone-100 text-stone-500 border border-stone-200 cursor-not-allowed flex items-center justify-center gap-2 shadow-none"
+                className={`w-full py-3 text-sm font-semibold rounded-xl border cursor-not-allowed flex items-center justify-center gap-2 shadow-none ${
+                  isSold
+                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                    : 'bg-stone-100 text-stone-500 border-stone-200'
+                }`}
               >
-                <Clock className="w-4 h-4 text-amber-600" />
-                <span>Peça Reservada na Mala (Indisponível no Momento)</span>
+                {isSold ? (
+                  <>
+                    <Check className="w-4 h-4 text-rose-600" />
+                    <span>Vendido (Indisponível)</span>
+                  </>
+                ) : (
+                  <>
+                    <Clock className="w-4 h-4 text-amber-600" />
+                    <span>Peça Reservada na Mala (Indisponível no Momento)</span>
+                  </>
+                )}
               </button>
             ) : isInMala ? (
               <button

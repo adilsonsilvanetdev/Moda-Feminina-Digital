@@ -235,6 +235,21 @@ function AppContent() {
   // Pedidos reais da Mala Digital (isolados por loja)
   const [orders, setOrders] = useState<MalaOrder[]>(() => loadStoredOrders(activeStoreId));
 
+  // IDs de peças vendidas (em pedidos 'concluida' que não foram marcadas como devolvidas)
+  const soldProductIds = useMemo(() => {
+    const set = new Set<string>();
+    orders.forEach((ord) => {
+      if (ord.status === 'concluida') {
+        ord.items?.forEach((it) => {
+          if (it?.product?.id && it.resolution !== 'devolvida') {
+            set.add(String(it.product.id).trim());
+          }
+        });
+      }
+    });
+    return set;
+  }, [orders]);
+
   // Handle Opening Seller Area (Sempre exige senha/PIN ao entrar no painel)
   const handleOpenSellerArea = () => {
     setAuthState({ role: 'none', storeId: null });
@@ -319,6 +334,11 @@ function AppContent() {
   // Add Item to Mala
   const handleAddToMala = (product: Product, size: string, selectedColor?: string) => {
     const maxItems = currentStore.maxMalaItems || MAX_MALA_ITEMS;
+    if (soldProductIds.has(String(product.id).trim())) {
+      showToast(`A peça "${product.name}" já foi vendida e está indisponível.`);
+      return;
+    }
+
     if (product.inStock === false) {
       showToast(`A peça "${product.name}" está indisponível no momento.`);
       return;
@@ -547,15 +567,47 @@ function AppContent() {
 
   // Status update from dashboard
   const handleUpdateOrderStatus = (orderId: string, newStatus: MalaOrder['status']) => {
+    const targetOrder = orders.find((o) => o.id === orderId);
     setOrders((prev) => {
       const next = prev.map((ord) => (ord.id === orderId ? { ...ord, status: newStatus } : ord));
       localStorage.setItem(getOrdersStorageKey(activeStoreId), JSON.stringify(next));
       return next;
     });
+
+    // Quando marcada como finalizada/faturada ('concluida'), mantém todas as peças vendidas indisponíveis
+    if (newStatus === 'concluida' && targetOrder) {
+      const soldIds = Array.from(
+        new Set(
+          (targetOrder.items || [])
+            .filter((it) => it?.product?.id && it.resolution !== 'devolvida')
+            .map((it) => String(it.product.id).trim())
+        )
+      );
+      if (soldIds.length > 0) {
+        const soldIdSet = new Set(soldIds);
+        setProducts((prevProducts) => {
+          const updated = prevProducts.map((p) =>
+            soldIdSet.has(String(p.id).trim())
+              ? { ...p, storeId: activeStoreId, inStock: false }
+              : p
+          );
+          saveStoredProducts(updated, activeStoreId);
+          return updated;
+        });
+        if (isSupabaseConfigured()) {
+          setProductsStockBatchInSupabase(soldIds, false, activeStoreId);
+        }
+      }
+    }
+
     if (isSupabaseConfigured()) {
       updateOrderStatusInSupabase(orderId, newStatus, activeStoreId).then((ok) => {
         if (ok) {
-          showToast(`Status da mala ${orderId} atualizado no Supabase!`);
+          showToast(
+            newStatus === 'concluida'
+              ? `Mala ${orderId} finalizada/faturada — peças marcadas como Vendido!`
+              : `Status da mala ${orderId} atualizado no Supabase!`
+          );
         }
       });
     }
@@ -1376,6 +1428,7 @@ function AppContent() {
                     key={product.id}
                     product={product}
                     isInMala={isInMala}
+                    isSold={soldProductIds.has(String(product.id).trim())}
                     onAddToMala={handleAddToMala}
                     onRemoveFromMala={handleRemoveFromMala}
                     onOpenQuickView={(prod: Product) => setQuickViewProduct(prod)}
@@ -1457,6 +1510,7 @@ function AppContent() {
           {/* Seção Promoções & Produtos Especiais (Cor em destaque) - Posicionada em destaque no topo da vitrine */}
           <PromotionsSection
             products={products}
+            soldProductIds={soldProductIds}
             onOpenQuickView={(prod) => setQuickViewProduct(prod)}
             onAddToMala={(prod, size) => handleAddToMala(prod, size || 'M')}
             isInMala={(id) => malaItems.some((it) => it.product.id === id)}
@@ -1659,6 +1713,7 @@ function AppContent() {
           product={quickViewProduct}
           onClose={() => setQuickViewProduct(null)}
           isInMala={malaItems.some((item) => item.product.id === quickViewProduct.id)}
+          isSold={soldProductIds.has(String(quickViewProduct.id).trim())}
           onAddToMala={handleAddToMala}
           onRemoveFromMala={handleRemoveFromMala}
           isMalaFull={isMalaFull}

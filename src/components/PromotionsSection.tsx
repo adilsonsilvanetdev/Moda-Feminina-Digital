@@ -1,5 +1,5 @@
 import React from 'react';
-import { Flame, Sparkles, ShoppingBag, Clock } from 'lucide-react';
+import { Flame, Sparkles, ShoppingBag, Clock, Check } from 'lucide-react';
 import { Product } from '../types';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { buildProductPurchaseWhatsAppLink } from '../utils/whatsappHelper';
@@ -11,6 +11,7 @@ interface PromotionsSectionProps {
   onAddToMala: (product: Product, selectedSize?: string) => void;
   isInMala: (productId: string) => boolean;
   onViewAllProducts?: () => void;
+  soldProductIds?: Set<string>;
 }
 
 export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
@@ -18,6 +19,7 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
   onOpenQuickView,
   onAddToMala,
   isInMala,
+  soldProductIds,
 }) => {
   const { currentStore } = useStore();
   const consultantName = currentStore.consultantName || 'Consultora';
@@ -59,7 +61,8 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-4 lg:gap-4.5">
           {promoProducts.map((product) => {
             const inMala = isInMala(product.id);
-            const isAvailable = product.inStock !== false;
+            const isSold = soldProductIds?.has(String(product.id).trim()) ?? false;
+            const isAvailable = product.inStock !== false && !isSold;
             const isBagOrWallet =
               product.category.toLowerCase().includes('bolsa') ||
               product.category.toLowerCase().includes('carteira') ||
@@ -112,11 +115,26 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
                       {product.category}
                     </span>
 
-                    {/* Badge se estiver reservada */}
+                    {/* Badge se estiver vendida ou reservada */}
                     {!isAvailable && (
-                      <div className="absolute top-9 right-2.5 bg-amber-950/90 text-amber-200 text-[10px] font-bold px-2 py-0.5 rounded shadow-sm border border-amber-400/50 flex items-center gap-1 z-10 backdrop-blur-xs">
-                        <Clock className="w-3 h-3 text-amber-300" />
-                        <span>Reservada</span>
+                      <div
+                        className={`absolute top-9 right-2.5 text-[10px] font-bold px-2 py-0.5 rounded shadow-sm border flex items-center gap-1 z-10 backdrop-blur-xs ${
+                          isSold
+                            ? 'bg-rose-900/95 text-white border-rose-400/60'
+                            : 'bg-amber-950/90 text-amber-200 border-amber-400/50'
+                        }`}
+                      >
+                        {isSold ? (
+                          <>
+                            <Check className="w-3 h-3 text-rose-200" />
+                            <span>Vendido</span>
+                          </>
+                        ) : (
+                          <>
+                            <Clock className="w-3 h-3 text-amber-300" />
+                            <span>Reservada</span>
+                          </>
+                        )}
                       </div>
                     )}
 
@@ -201,10 +219,23 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
                     <button
                       type="button"
                       disabled
-                      className="w-full py-2 rounded-xl text-xs font-semibold bg-stone-100 text-stone-500 border border-stone-200 flex items-center justify-center gap-1.5 cursor-not-allowed"
+                      className={`w-full py-2 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 cursor-not-allowed ${
+                        isSold
+                          ? 'bg-rose-50 text-rose-700 border-rose-200'
+                          : 'bg-stone-100 text-stone-500 border-stone-200'
+                      }`}
                     >
-                      <Clock className="w-3.5 h-3.5 text-amber-600" />
-                      <span>Indisponível (Reservada)</span>
+                      {isSold ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-rose-600" />
+                          <span>Vendido</span>
+                        </>
+                      ) : (
+                        <>
+                          <Clock className="w-3.5 h-3.5 text-amber-600" />
+                          <span>Indisponível (Reservada)</span>
+                        </>
+                      )}
                     </button>
                   ) : (
                     <button
