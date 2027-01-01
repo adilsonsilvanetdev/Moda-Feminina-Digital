@@ -308,7 +308,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return;
     }
 
-    const storeTitle = currentStore.name?.trim() || 'Provador Digital';
+    const storeTitle = currentStore.name?.trim() || 'Loja Online';
     document.title = storeTitle;
 
     const ogTitle = document.querySelector('meta[property="og:title"]');
